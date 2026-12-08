@@ -56,10 +56,22 @@
   .ov{font-weight:700;font-size:15px}
   .bar{height:5px;background:#eee;border-radius:3px;margin-top:3px;overflow:hidden}
   .bar i{display:block;height:100%;background:var(--accent)}
-  tr.detail td{background:#fcfbf8;padding:14px 18px}
-  .dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 26px}
-  .dgrid h4{margin:0 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-  .verdict{border-left:3px solid var(--accent);padding:8px 12px;background:#fff;margin-bottom:12px}
+  tr.sel td{background:#fff4ec}
+  .tbox{max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+  .tbox table{border:0;border-radius:0}
+  #drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12);z-index:3000;overflow-y:auto;padding:20px 22px 30px;transform:translateX(105%);transition:transform .18s ease}
+  .drawer-open #drawer{transform:none}
+  #drawer h2{margin:0 30px 2px 0;font-size:21px;line-height:1.2}
+  #drawer h2 span{font-size:14px;color:var(--muted);font-weight:400}
+  #drawer .best{color:var(--muted);font-size:13px}
+  #drawer .x{position:absolute;top:12px;right:14px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:4px 8px}
+  .dscore{margin:12px 0 8px;color:var(--muted)} .dscore b{font-size:26px;color:var(--ink)}
+  .verdict{border-left:3px solid var(--accent);padding:8px 12px;background:#fcfbf8;margin-bottom:10px}
+  .dact{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+  .ditem{padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}
+  .dlab{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:3px}
+  .dlab .pill{cursor:default}
+  @media (prefers-reduced-motion:reduce){#drawer{transition:none}}
   #tip{position:fixed;pointer-events:none;max-width:340px;background:#1d1f23;color:#fff;padding:9px 11px;border-radius:7px;font-size:12.5px;line-height:1.4;z-index:9999;opacity:0;transition:opacity .08s;box-shadow:0 6px 20px rgba(0,0,0,.2)}
   #tip b{color:#fdba74}
   .note{font-size:12px;color:var(--muted);margin-top:16px}
@@ -93,7 +105,7 @@
 <body>
 <header>
   <h1>SF Rental Explorer</h1>
-  <p>Comparing 63 SF neighborhoods for a commute to <b id="office-name">1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area for the full write-up.</p>
+  <p>Comparing 63 SF neighborhoods for a commute to <b id="office-name">1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area to open its write-up.</p>
 </header>
 
 <div class="wrap">
@@ -150,13 +162,16 @@
   </div>
   <div id="map"></div>
   <div class="legend" id="maplegend"></div>
+  <div class="tbox">
   <table>
     <thead><tr id="thead"></tr></thead>
     <tbody id="tbody"></tbody>
   </table>
+  </div>
   <p class="note">Drive times are typical off-peak / weekday-peak estimates. Every neighborhood has a "Directions" link that opens Google Maps for live traffic.</p>
 </main>
 </div>
+<div id="drawer" role="dialog" aria-label="Neighborhood details"></div>
 <div id="tip"></div>
 <script src="vendor/leaflet.js"></script>
 <script src="data/geo.js"></script>
@@ -278,7 +293,29 @@ const noteHtml = (c,a) => c.raw ? c.note(a) : esc(c.note(a));
 function topReasons(a){
   return CRITS.filter(c=>weights[c.k]>0).map(c=>({c,n:c.norm(c.get(a))*weights[c.k]})).sort((x,y)=>y.n-x.n).slice(0,3).map(x=>x.c.label.toLowerCase());
 }
-function openArea(id){openId=id;render();document.querySelector(`tr[data-id="${id}"]`)?.scrollIntoView({behavior:"smooth",block:"center"})}
+function openArea(id){openId=id;render()}
+function renderDrawer(rows){
+  const dr=$("drawer"), a=AREAS.find(x=>x.id===openId);
+  document.body.classList.toggle("drawer-open",!!a);
+  if(!a){dr.innerHTML="";return}
+  const ranked=rows.filter(r=>r.ok).sort((x,y)=>y.score-x.score), r=rows.find(r=>r.a.id===a.id), k=ranked.indexOf(r);
+  dr.innerHTML=`<button class="x" id="dr-x" aria-label="Close">×</button>
+    <h2>${esc(a.name)} <span>${a.zh}</span></h2>
+    <div class="best">${esc(a.best)}</div>
+    <div class="dscore"><b>${r.score}</b>/100 overall match · ${k>=0?`#${k+1} of ${ranked.length}`:"filtered out by your limits"}</div>
+    <div class="verdict">${esc(a.verdict)}</div>
+    <div class="dact"><button class="btn sm" id="dr-map">Show on map</button><a href="${dirLink(a)}" target="_blank" rel="noopener">Directions to office ↗</a></div>
+    ${CRITS.map(c=>`<div class="ditem"><div class="dlab">${c.label}<span class="pill ${cls(c.norm(c.get(a)))}">${c.fmt(a)}</span></div><div>${noteHtml(c,a)}</div></div>`).join("")}
+    <div class="ditem"><div class="dlab">How people talk about it</div><div>${esc(a.vibe)}</div></div>`;
+  $("dr-x").onclick=()=>openArea(null);
+  $("dr-map").onclick=()=>{
+    if(!map)return;
+    $("map").scrollIntoView({behavior:"smooth",block:"start"});
+    const m=$("map").getBoundingClientRect(), cover=Math.max(0,m.right-dr.getBoundingClientRect().left); // part of the map under the drawer
+    map.fitBounds(L.polygon(GEO.areas[a.id].poly).getBounds(),{paddingTopLeft:[30,30],paddingBottomRight:[m.width-cover>220?cover+30:30,30],maxZoom:15,animate:false});
+  };
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openId)openArea(null)});
 
 function render(){
   FILTERS.forEach(([id,f])=>$("v-"+id).textContent=f(+$(id).value));
@@ -315,29 +352,18 @@ function render(){
   $("tbody").innerHTML = rows.filter(r=>!hide||r.ok).map(r=>{
     const a=r.a;
     const cells = pillCells(a);
-    const main = `<tr class="r ${r.ok?'':'out'}" data-id="${a.id}">
+    const main = `<tr class="r ${r.ok?'':'out'} ${openId===a.id?'sel':''}" data-id="${a.id}">
       <td class="name" data-tip="${esc(`<b>${esc(a.name)}</b><br>${esc(a.vibe)}`)}"><b>${a.name}</b><div>${a.zh} · ${a.best}</div></td>
       ${cells}
       <td data-tip="${esc(`<b>Overall recommendation</b><br>${esc(a.verdict)}${r.ok?'':'<br><i>Filtered out by your limits.</i>'}`)}"><span class="ov">${r.score}</span><div class="bar"><i style="width:${r.score}%"></i></div></td>
     </tr>`;
-    const det = openId===a.id ? `<tr class="detail"><td colspan="${CRITS.length+2}">
-      <div class="verdict"><b>Overall recommendation:</b> ${a.verdict} <a href="${dirLink(a)}" target="_blank" rel="noopener">Directions to office ↗</a></div>
-      <div class="dgrid">
-        <div><h4>Safety</h4>${a.sN}</div>
-        <div><h4>Walkability &amp; vibe</h4>${a.wN} ${a.cN}</div>
-        <div><h4>Commute to ${esc(OFFICE.name)}</h4>${a.d[0]}–${a.d[1]} min drive, ~${a.mi} mi. ${esc(cmNote(a))}</div>
-        <div><h4>Price</h4>~$${a.rent.toLocaleString()}/mo typical 1BR. ${a.rN}</div>
-        <div><h4>Dog-friendly (${a.dog}/5)</h4>${a.dN} Nearest parks: ${parkLine(a)}. ${a.parksNear} park${a.parksNear===1?"":"s"} within 0.6 mi.</div>
-        <div><h4>Chinese food</h4>${CRITS.find(c=>c.k==="cf").note(a)}</div>
-        <div><h4>Fog / chill</h4>Level ${a.fog}/5. ${a.fN}</div>
-        <div><h4>How people talk about it</h4>${a.vibe}</div>
-      </div></td></tr>` : "";
-    return main+det;
+    return main;
   }).join("");
-  document.querySelectorAll("tr.r").forEach(tr=>tr.onclick=e=>{if(e.target.tagName==="A")return;openId=openId===tr.dataset.id?null:tr.dataset.id;render()});
+  document.querySelectorAll("tr.r").forEach(tr=>tr.onclick=()=>openArea(openId===tr.dataset.id?null:tr.dataset.id));
 
   updateMap(rows);
   renderLookup(rows);
+  renderDrawer(rows);
 }
 function pillCells(a){
   return CRITS.map(c=>{
@@ -557,8 +583,10 @@ function updateMap(rows){
       ? `Heat score <b>${v}</b>/100<br>`+feats.map(c=>`${c.label}: ${c.fmt(a)}`).join("<br>")
       : `Overall match <b>${v}</b>/100${r.ok?"":" · <i>filtered out</i>"}<br>${a.d[0]}–${a.d[1]} min drive · $${(a.rent/1000).toFixed(1)}k · Safety ${a.s} · Dog ${a.dog}<br><i>${esc(a.best)}</i>`;
     poly.bindTooltip(`<b>${esc(a.name)}</b> <span style="color:#888">${a.zh}</span><br>${detail}`,{sticky:true});
+    const sel=a.id===openId, base=sel?{color:"#1d1f23",weight:4.5}:{color:"#fff",weight:2};
+    edge.setStyle(base); if(sel)setTimeout(()=>edge.bringToFront());
     poly.on("mouseover",()=>{edge.setStyle({color:"#1d1f23",weight:3.5});edge.bringToFront()});
-    poly.on("mouseout",()=>edge.setStyle({color:"#fff",weight:2}));
+    poly.on("mouseout",()=>edge.setStyle(base));
     poly.on("click",()=>openArea(a.id));
     L.marker(g.c,{interactive:false,icon:L.divIcon({className:"",html:`<span class="hlabel">${on?v:"–"}</span>`,iconSize:[0,0]})}).addTo(layer);
   });
