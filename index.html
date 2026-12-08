@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SF Rental Explorer</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+  :root{
+    --bg:#f6f5f1; --panel:#fff; --ink:#1d1f23; --muted:#6b6f76; --line:#e4e2dc;
+    --accent:#c2410c; --good:#15803d; --mid:#b45309; --bad:#b91c1c; --chip:#f1efe9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:22px 28px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{margin:0;font-size:22px;letter-spacing:-.01em}
+  header p{margin:4px 0 0;color:var(--muted)}
+  .wrap{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;min-height:calc(100vh - 80px)}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:18px 20px;overflow:auto;max-height:100vh;position:sticky;top:0;align-self:start}
+  aside h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:18px 0 8px}
+  aside h2:first-child{margin-top:0}
+  .crit{display:grid;grid-template-columns:20px 1fr 92px;align-items:center;gap:6px;padding:5px 0}
+  .crit label{cursor:pointer}
+  .crit input[type=range]{width:92px}
+  .crit .w{font-size:11px;color:var(--muted)}
+  .flt{padding:6px 0}
+  .flt .row{display:flex;justify-content:space-between;font-size:13px}
+  .flt .row b{font-weight:600}
+  .flt input{width:100%}
+  .btn{border:1px solid var(--line);background:var(--chip);padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
+  .btn:hover{background:#e9e6de}
+  .presets{display:flex;flex-wrap:wrap;gap:6px}
+  main{padding:20px 26px 40px;min-width:0}
+  .top{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .card .rank{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.05em}
+  .card h3{margin:2px 0 4px;font-size:18px}
+  .card .score{font-size:26px;font-weight:700}
+  .card .why{color:var(--muted);font-size:13px;margin-top:6px}
+  #map{height:600px;border-radius:10px;border:1px solid var(--line);margin-bottom:10px;background:#e8e6e0}
+  .maperr{padding:16px;color:var(--muted)}
+  .leaflet-tile-pane{filter:grayscale(.8) brightness(1.08)}
+  table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  thead th{position:sticky;top:0;z-index:5;font-size:12px;color:var(--muted);font-weight:600;cursor:pointer;user-select:none;background:#faf9f6;white-space:nowrap;box-shadow:0 1px 0 var(--line)}
+  thead th:first-child{border-top-left-radius:10px} thead th:last-child{border-top-right-radius:10px}
+  th:hover{color:var(--ink)}
+  th.sorted{color:var(--accent)}
+  tr.r{cursor:pointer}
+  tr.r:hover td{background:#fbfaf7}
+  tr.out td{opacity:.35}
+  td.name b{font-size:14px}
+  td.name div{font-size:12px;color:var(--muted)}
+  .pill{display:inline-block;min-width:34px;text-align:center;padding:2px 7px;border-radius:999px;font-weight:600;font-size:12px;cursor:help;white-space:nowrap}
+  .g{background:#dcfce7;color:var(--good)} .m{background:#fef3c7;color:var(--mid)} .b{background:#fee2e2;color:var(--bad)}
+  .ov{font-weight:700;font-size:15px}
+  .bar{height:5px;background:#eee;border-radius:3px;margin-top:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  tr.detail td{background:#fcfbf8;padding:14px 18px}
+  .dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 26px}
+  .dgrid h4{margin:0 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .verdict{border-left:3px solid var(--accent);padding:8px 12px;background:#fff;margin-bottom:12px}
+  #tip{position:fixed;pointer-events:none;max-width:340px;background:#1d1f23;color:#fff;padding:9px 11px;border-radius:7px;font-size:12.5px;line-height:1.4;z-index:9999;opacity:0;transition:opacity .08s;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+  #tip b{color:#fdba74}
+  .note{font-size:12px;color:var(--muted);margin-top:16px}
+  a{color:var(--accent)}
+  .legend{font-size:12px;color:var(--muted);margin:0 0 14px}
+  .mapbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .seg button{border:0;background:var(--panel);padding:6px 12px;cursor:pointer;font:inherit}
+  .seg button.on{background:var(--ink);color:#fff}
+  #heatctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;user-select:none}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.sm{padding:3px 9px;font-size:12px}
+  .grad{display:inline-block;width:140px;height:9px;border-radius:5px;vertical-align:middle;margin:0 6px;background:linear-gradient(90deg,rgb(215,48,39),rgb(252,141,89),rgb(254,224,139),rgb(145,207,96),rgb(26,152,80))}
+  .swatch{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin:0 4px 0 10px}
+  .hlabel{background:rgba(255,255,255,.88);border-radius:4px;padding:0 3px;font-size:10.5px;font-weight:700;white-space:nowrap;color:#1d1f23;transform:translate(-50%,-50%);display:inline-block;pointer-events:none}
+  .map-nolabels .hlabel{display:none}
+  .leaflet-tooltip{font-size:12px}
+  .look{margin-bottom:18px}
+  .look textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:7px;resize:vertical}
+  .lkwrap{overflow-x:auto;margin-top:10px}
+  .lk thead th{position:static;cursor:default}
+  .lk td.name{min-width:200px;max-width:270px}
+  .pin{display:inline-flex;width:22px;height:22px;border-radius:50%;background:#1d1f23;color:#fff;font-size:11px;font-weight:700;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  @media (max-width:980px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none}.top{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>SF Rental Explorer</h1>
+  <p>Comparing 63 SF neighborhoods for a commute to <b>1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area for the full write-up.</p>
+</header>
+
+<div class="wrap">
+<aside>
+  <h2>Quick presets</h2>
+  <div class="presets">
+    <button class="btn" data-preset="balanced">Balanced</button>
+    <button class="btn" data-preset="commute">Short commute</button>
+    <button class="btn" data-preset="dog">Dog life</button>
+    <button class="btn" data-preset="budget">Budget</button>
+    <button class="btn" data-preset="sunny">Sun &amp; safety</button>
+    <button class="btn" data-preset="food">Chinese food</button>
+  </div>
+
+  <h2>What matters to you (weights)</h2>
+  <div id="crits"></div>
+
+  <h2>Filters (hard limits)</h2>
+  <div class="flt"><div class="row"><span>Min safety</span><b id="v-fs"></b></div><input type="range" id="fs" min="1" max="5" step="0.5" value="1"></div>
+  <div class="flt"><div class="row"><span>Min walkability</span><b id="v-fw"></b></div><input type="range" id="fw" min="1" max="5" step="0.5" value="1"></div>
+  <div class="flt"><div class="row"><span>Min chill / quiet</span><b id="v-fc"></b></div><input type="range" id="fc" min="1" max="5" step="0.5" value="1"></div>
+  <div class="flt"><div class="row"><span>Max drive to office (peak)</span><b id="v-fd"></b></div><input type="range" id="fd" min="5" max="35" step="1" value="35"></div>
+  <div class="flt"><div class="row"><span>Max 1BR rent</span><b id="v-fr"></b></div><input type="range" id="fr" min="2300" max="4500" step="100" value="4500"></div>
+  <div class="flt"><div class="row"><span>Min dog-friendliness</span><b id="v-fg"></b></div><input type="range" id="fg" min="1" max="5" step="0.5" value="1"></div>
+  <div class="flt"><div class="row"><span>Max distance to Chinese food</span><b id="v-fct"></b></div><input type="range" id="fct" min="0.5" max="6" step="0.5" value="6"></div>
+  <div class="flt"><div class="row"><span>Max fog / chill level</span><b id="v-ff"></b></div><input type="range" id="ff" min="1" max="5" step="0.5" value="5"></div>
+  <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="hide"> Hide filtered-out areas in the table</label>
+  <div style="margin-top:12px"><button class="btn" id="reset">Reset all</button></div>
+
+  <p class="note">Scores are rough estimates (1–5) from public crime data, rent listings and how locals describe each area, as of late 2026. Rents are typical asking prices for a 1BR and change fast. <b>Chinese food</b> = straight-line distance to the nearer of Chinatown or Clement St in the Richmond. <b>Dog-friendly</b> = 40% dog culture &amp; pet-friendly housing, 30% greenery, 30% how close parks are (computed from the map). Before you sign, check the specific block in person, day and night.</p>
+  <p class="note">Boundaries: DataSF "SF Find Neighborhoods" (public domain), with the Mission, SoMa and Potrero Hill split along major streets.</p>
+</aside>
+
+<main>
+  <div class="card look">
+    <h3 style="margin:0 0 2px;font-size:16px">Check listings</h3>
+    <div class="why" style="margin:0 0 8px">Paste addresses or Zillow, Redfin, Trulia, Apartments.com or Google Maps links, one per line. Addresses are located with OpenStreetMap's free lookup (about one per second).</div>
+    <textarea id="lk-in" rows="3" placeholder="2200 Mission St, San Francisco&#10;https://www.zillow.com/homedetails/...&#10;https://www.redfin.com/CA/San-Francisco/..."></textarea>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn" id="lk-go">Look up</button><button class="btn" id="lk-clear">Clear</button><span id="lk-status" class="why" style="margin:0"></span></div>
+    <div id="lk-out"></div>
+  </div>
+  <div class="top" id="top"></div>
+  <div class="mapbar">
+    <div class="seg"><button id="m-match" class="on">Match map</button><button id="m-heat">Heatmap</button></div>
+    <div id="heatctl" style="display:none">
+      <span style="color:var(--muted);font-size:12px">Heat features:</span>
+      <span id="heatchips"></span>
+      <button class="btn sm" id="heat-sync">Use my weights</button>
+    </div>
+  </div>
+  <div id="map"></div>
+  <div class="legend" id="maplegend"></div>
+  <table>
+    <thead><tr id="thead"></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <p class="note">Drive times are typical off-peak / weekday-peak estimates. Every neighborhood has a "Directions" link that opens Google Maps for live traffic.</p>
+</main>
+</div>
+<div id="tip"></div>
+<script src="vendor/leaflet.js"></script>
+<script src="data/geo.js"></script>
+<script src="data/areas.js"></script>
+<script>
+const OFFICE = {name:"1515 3rd St", lat:37.7684, lng:-122.3891, q:"1515+3rd+St,+San+Francisco,+CA+94158"};
+
+/* ---------- derived values: location, Chinese food, parks, dog score ---------- */
+const KX = Math.cos(37.77*Math.PI/180);
+const miles = (aLat,aLng,bLat,bLng) => Math.hypot((aLat-bLat)*69.05,(aLng-bLng)*69.05*KX);
+function pip(lat,lng,rings){let inside=false;for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const[yi,xi]=r[i],[yj,xj]=r[j];if(((yi>lat)!==(yj>lat))&&(lng<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside}return inside}
+function segMiles(lat,lng,a,b){
+  const px=lng*KX,py=lat,ax=a[1]*KX,ay=a[0],bx=b[1]*KX,by=b[0],dx=bx-ax,dy=by-ay;
+  const t=(dx||dy)?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy))):0;
+  return Math.hypot(px-ax-t*dx,py-ay-t*dy)*69.05;
+}
+function polyMiles(lat,lng,polys){
+  let best=Infinity;
+  for(const rings of polys){
+    if(pip(lat,lng,rings))return 0;
+    for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++)best=Math.min(best,segMiles(lat,lng,r[j],r[i]));
+  }
+  return best;
+}
+const ALL_PARKS = [
+  ...PARKS.map(([name,lat,lng,ol,sz])=>({name,ol:!!ol,sz,dist:(la,ln)=>miles(la,ln,lat,lng)})),
+  ...Object.entries(GEO.parks).map(([name,p])=>({name,ol:!!BIG_PARK_INFO[name],sz:3,dist:(la,ln)=>polyMiles(la,ln,p.poly)}))
+];
+const r1 = v => Math.round(v*10)/10;
+AREAS.forEach(a=>{
+  const g=GEO.areas[a.id];
+  [a.lat,a.lng]=g.c;
+  a.mi=r1(miles(a.lat,a.lng,OFFICE.lat,OFFICE.lng)*1.3);           // rough road distance
+  const hubs=FOOD_HUBS.map(h=>({h,d:miles(a.lat,a.lng,h.lat,h.lng)})).sort((x,y)=>x.d-y.d);
+  a.cf=r1(hubs[0].d); a.cfHub=hubs[0].h.name;
+  // parks: big parks "reach" further, measured from the middle of the area
+  const ps=ALL_PARKS.map(p=>{const d=p.dist(a.lat,a.lng);return {name:p.name,ol:p.ol,sz:p.sz,d,eff:Math.max(0,d-(p.sz-1)*0.12)}}).sort((x,y)=>x.eff-y.eff);
+  const near=ps[0].eff, ol=ps.find(p=>p.ol);
+  let ps5=1+4*Math.max(0,Math.min(1,1-(near-0.1)/0.9));
+  if(ol&&ol.d<=0.5)ps5+=0.5; else if(!ol||ol.d>1)ps5-=0.5;
+  a.parkScore=r1(Math.max(1,Math.min(5,ps5)));
+  a.parksNear=ps.filter(p=>p.d<=0.6).length;
+  a.parkList=ps.slice(0,3).sort((x,y)=>x.d-y.d);
+  a.olPark=ol;
+  a.dog=r1(0.4*a.dogC+0.3*a.green+0.3*a.parkScore);
+});
+const fmtMi = d => d<0.05?"inside":d.toFixed(1)+" mi";
+const parkLine = a => a.parkList.map(p=>`${p.name} (${fmtMi(p.d)}${p.ol?", off-leash":""})`).join(", ");
+
+const CRITS = [
+ {k:"s",label:"Safety",get:a=>a.s,norm:v=>(v-1)/4,fmt:a=>a.s.toFixed(1),note:a=>a.sN},
+ {k:"w",label:"Walkability",get:a=>a.w,norm:v=>(v-1)/4,fmt:a=>a.w.toFixed(1),note:a=>a.wN},
+ {k:"c",label:"Chill / quiet",get:a=>a.c,norm:v=>(v-1)/4,fmt:a=>a.c.toFixed(1),note:a=>a.cN},
+ {k:"d",label:"Commute (drive)",get:a=>a.d[1],norm:v=>1-Math.min(1,Math.max(0,(v-4)/31)),fmt:a=>a.d[0]+"–"+a.d[1]+"m",note:a=>`~${a.mi} mi by road. ${a.cmN}`},
+ {k:"r",label:"Affordability",get:a=>a.rent,norm:v=>1-Math.min(1,Math.max(0,(v-2300)/2000)),fmt:a=>"$"+(a.rent/1000).toFixed(1)+"k",note:a=>`~$${a.rent.toLocaleString()}/mo typical 1BR. ${a.rN}`},
+ {k:"g",label:"Dog-friendly",get:a=>a.dog,norm:v=>(v-1)/4,fmt:a=>a.dog.toFixed(1),
+  note:a=>`Dog culture &amp; housing ${a.dogC} · Greenery ${a.green} · Parks nearby ${a.parkScore}<br>Nearest parks: ${esc(parkLine(a))}${a.olPark&&a.olPark.d>0.6?`<br>Nearest off-leash: ${esc(a.olPark.name)} (${fmtMi(a.olPark.d)})`:""}<br>${esc(a.dN)}`,raw:true},
+ {k:"cf",label:"Chinese food",get:a=>a.cf,norm:v=>1-Math.min(1,Math.max(0,v/5)),fmt:a=>a.cf<0.3?"there":a.cf+" mi",note:a=>a.cf<0.3?`You're in it: ${a.cfHub}.`:`${a.cf} mi straight-line to ${a.cfHub} (the nearer of Chinatown and Clement St in the Richmond).`},
+ {k:"f",label:"Sunny / warm",get:a=>a.fog,norm:v=>(5-v)/4,fmt:a=>"Fog "+a.fog,note:a=>a.fN}
+];
+
+const PRESETS = {
+ balanced:{s:2,w:2,c:2,d:2,r:2,g:2,cf:1,f:1},
+ commute:{s:2,w:1,c:1,d:3,r:1,g:1,cf:0,f:1},
+ dog:{s:2,w:1,c:2,d:1,r:1,g:3,cf:0,f:1},
+ budget:{s:2,w:1,c:1,d:1,r:3,g:1,cf:0,f:0},
+ sunny:{s:3,w:1,c:2,d:1,r:1,g:1,cf:0,f:3},
+ food:{s:2,w:2,c:1,d:1,r:1,g:1,cf:3,f:0}
+};
+
+let weights = {...PRESETS.balanced};
+let sortKey = "overall", sortDir = -1, openId = null;
+const $ = id => document.getElementById(id);
+
+/* criteria controls */
+function buildCrits(){
+  $("crits").innerHTML = CRITS.map(c=>`
+    <div class="crit">
+      <input type="checkbox" id="cb-${c.k}" ${weights[c.k]>0?"checked":""}>
+      <label for="cb-${c.k}">${c.label}</label>
+      <div><input type="range" id="w-${c.k}" min="0" max="3" step="1" value="${weights[c.k]}"><div class="w" id="wl-${c.k}"></div></div>
+    </div>`).join("");
+  CRITS.forEach(c=>{
+    $("cb-"+c.k).onchange=e=>{weights[c.k]=e.target.checked?Math.max(1,weights[c.k]||1):0;$("w-"+c.k).value=weights[c.k];render()};
+    $("w-"+c.k).oninput=e=>{weights[c.k]=+e.target.value;$("cb-"+c.k).checked=weights[c.k]>0;render()};
+  });
+}
+const wLabel = v => ["off","low","medium","high"][v];
+
+const FILTERS = [
+ ["fs",v=>v.toFixed(1),(a,v)=>a.s>=v],
+ ["fw",v=>v.toFixed(1),(a,v)=>a.w>=v],
+ ["fc",v=>v.toFixed(1),(a,v)=>a.c>=v],
+ ["fd",v=>v+" min",(a,v)=>a.d[1]<=v],
+ ["fr",v=>"$"+v.toLocaleString(),(a,v)=>a.rent<=v],
+ ["fg",v=>v.toFixed(1),(a,v)=>a.dog>=v],
+ ["fct",v=>v+" mi",(a,v)=>a.cf<=v],
+ ["ff",v=>v.toFixed(1),(a,v)=>a.fog<=v]
+];
+FILTERS.forEach(([id])=>$(id).oninput=render);
+$("hide").onchange=render;
+$("reset").onclick=()=>{FILTERS.forEach(([id])=>{const el=$(id);el.value=(id==="fd"||id==="fr"||id==="fct"||id==="ff")?el.max:el.min});weights={...PRESETS.balanced};buildCrits();render()};
+document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{weights={...PRESETS[b.dataset.preset]};buildCrits();render()});
+
+function overall(a){
+  let tot=0,sw=0;
+  CRITS.forEach(c=>{const w=weights[c.k];if(w>0){tot+=w*c.norm(c.get(a));sw+=w}});
+  return sw?Math.round(100*tot/sw):0;
+}
+function passes(a){return FILTERS.every(([id,,fn])=>fn(a,+$(id).value))}
+function cls(n){return n>=0.7?"g":n>=0.45?"m":"b"}
+function dirLink(a){return `https://www.google.com/maps/dir/${encodeURIComponent(a.name.split(/ [\/(–]/)[0]+", San Francisco, CA")}/${OFFICE.q}/data=!4m2!4m1!3e0`}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}
+const noteHtml = (c,a) => c.raw ? c.note(a) : esc(c.note(a));
+
+function topReasons(a){
+  return CRITS.filter(c=>weights[c.k]>0).map(c=>({c,n:c.norm(c.get(a))*weights[c.k]})).sort((x,y)=>y.n-x.n).slice(0,3).map(x=>x.c.label.toLowerCase());
+}
+function openArea(id){openId=id;render();document.querySelector(`tr[data-id="${id}"]`)?.scrollIntoView({behavior:"smooth",block:"center"})}
+
+function render(){
+  FILTERS.forEach(([id,f])=>$("v-"+id).textContent=f(+$(id).value));
+  CRITS.forEach(c=>{$("wl-"+c.k).textContent=wLabel(weights[c.k])});
+
+  const rows = AREAS.map(a=>({a,score:overall(a),ok:passes(a)}));
+  const ranked = rows.filter(r=>r.ok).sort((x,y)=>y.score-x.score);
+
+  const anyW = CRITS.some(c=>weights[c.k]>0);
+  if(!anyW){ $("top").innerHTML = `<div class="card" style="grid-column:1/-1">Turn on at least one criterion under <b>What matters to you</b> to get recommendations.</div>`; }
+  else $("top").innerHTML = ranked.slice(0,3).map((r,i)=>`
+    <div class="card">
+      <div class="rank">#${i+1} MATCH FOR YOU</div>
+      <h3>${r.a.name} <span style="color:var(--muted);font-weight:400;font-size:14px">${r.a.zh}</span></h3>
+      <div class="score">${r.score}<span style="font-size:14px;color:var(--muted)">/100</span></div>
+      <div class="why">Strongest on ${topReasons(r.a).join(", ")}. ${r.a.verdict}</div>
+    </div>`).join("") || `<div class="card">No neighborhoods pass the current filters. Try loosening them.</div>`;
+
+  const key = sortKey;
+  rows.sort((x,y)=>{
+    let vx,vy;
+    if(key==="overall"){vx=x.score;vy=y.score}
+    else if(key==="name"){return sortDir*x.a.name.localeCompare(y.a.name)}
+    else{const c=CRITS.find(c=>c.k===key);vx=c.norm(c.get(x.a));vy=c.norm(c.get(y.a))}
+    return sortDir*(vx-vy);
+  });
+
+  $("thead").innerHTML = `<th data-k="name" class="${sortKey==='name'?'sorted':''}">Neighborhood</th>`+
+    CRITS.map(c=>`<th data-k="${c.k}" class="${sortKey===c.k?'sorted':''}" style="${weights[c.k]?'':'opacity:.5'}">${c.label}</th>`).join("")+
+    `<th data-k="overall" class="${sortKey==='overall'?'sorted':''}">Overall</th>`;
+  document.querySelectorAll("#thead th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=k==="name"?1:-1}render()});
+
+  const hide=$("hide").checked;
+  $("tbody").innerHTML = rows.filter(r=>!hide||r.ok).map(r=>{
+    const a=r.a;
+    const cells = pillCells(a);
+    const main = `<tr class="r ${r.ok?'':'out'}" data-id="${a.id}">
+      <td class="name" data-tip="${esc(`<b>${esc(a.name)}</b><br>${esc(a.vibe)}`)}"><b>${a.name}</b><div>${a.zh} · ${a.best}</div></td>
+      ${cells}
+      <td data-tip="${esc(`<b>Overall recommendation</b><br>${esc(a.verdict)}${r.ok?'':'<br><i>Filtered out by your limits.</i>'}`)}"><span class="ov">${r.score}</span><div class="bar"><i style="width:${r.score}%"></i></div></td>
+    </tr>`;
+    const det = openId===a.id ? `<tr class="detail"><td colspan="${CRITS.length+2}">
+      <div class="verdict"><b>Overall recommendation:</b> ${a.verdict} <a href="${dirLink(a)}" target="_blank" rel="noopener">Directions to office ↗</a></div>
+      <div class="dgrid">
+        <div><h4>Safety</h4>${a.sN}</div>
+        <div><h4>Walkability &amp; vibe</h4>${a.wN} ${a.cN}</div>
+        <div><h4>Commute to 1515 3rd St</h4>${a.d[0]}–${a.d[1]} min drive, ~${a.mi} mi. ${a.cmN}</div>
+        <div><h4>Price</h4>~$${a.rent.toLocaleString()}/mo typical 1BR. ${a.rN}</div>
+        <div><h4>Dog-friendly (${a.dog}/5)</h4>${a.dN} Nearest parks: ${parkLine(a)}. ${a.parksNear} park${a.parksNear===1?"":"s"} within 0.6 mi.</div>
+        <div><h4>Chinese food</h4>${CRITS.find(c=>c.k==="cf").note(a)}</div>
+        <div><h4>Fog / chill</h4>Level ${a.fog}/5. ${a.fN}</div>
+        <div><h4>How people talk about it</h4>${a.vibe}</div>
+      </div></td></tr>` : "";
+    return main+det;
+  }).join("");
+  document.querySelectorAll("tr.r").forEach(tr=>tr.onclick=e=>{if(e.target.tagName==="A")return;openId=openId===tr.dataset.id?null:tr.dataset.id;render()});
+
+  updateMap(rows);
+  renderLookup(rows);
+}
+function pillCells(a){
+  return CRITS.map(c=>{
+    const n=c.norm(c.get(a));
+    return `<td><span class="pill ${cls(n)}" data-tip="${esc(`<b>${esc(c.label)}: ${esc(c.fmt(a))}</b><br>${noteHtml(c,a)}`)}">${c.fmt(a)}</span></td>`;
+  }).join("");
+}
+
+/* ---------- listing lookup: address or listing link -> neighborhood ---------- */
+let found=[], pinLayer=null;
+const dash = s => s.replace(/[-_+]+/g," ").trim();
+function parseLine(line){
+  let m=line.match(/^(-?\d{2}\.\d+)\s*,\s*(-?\d{3}\.\d+)$/);
+  if(m)return {lat:+m[1],lng:+m[2]};
+  let u; try{u=new URL(line)}catch{return {q:/san francisco|\bSF\b|\b94\d{3}\b/i.test(line)?line:line+", San Francisco, CA"}}
+  const href=decodeURIComponent(u.href), host=u.hostname;
+  m=href.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||href.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  if(m)return {lat:+m[1],lng:+m[2]};
+  if(/craigslist\./.test(host))return {err:"Craigslist links don't include the address. Paste the address or cross streets instead."};
+  const segs=u.pathname.split("/").filter(Boolean).map(s=>decodeURIComponent(s));
+  if(/google\./.test(host)){
+    const i=segs.indexOf("place"); if(i>=0&&segs[i+1])return {q:dash(segs[i+1])};
+    const q=u.searchParams.get("q")||u.searchParams.get("query"); if(q)return {q};
+  }
+  if(/redfin\./.test(host)){ // /CA/San-Francisco/1234-Main-St-94110/unit-5/home/123
+    const i=segs.findIndex(s=>/^\d+[a-z]?-/i.test(s));
+    if(i>0){const zip=(segs[i].match(/-(\d{5})$/)||[])[1]||"";return {q:`${dash(segs[i].replace(/-\d{5}$/,""))}, ${dash(segs[i-1])}, CA ${zip}`.trim()}}
+  }
+  // Zillow, Trulia, Apartments.com, HotPads...: the address is usually a path slug
+  const city=/san-francisco/i;
+  let slug=segs.find(s=>/^\d+[a-z]?-[a-z]/i.test(s)&&city.test(s))
+        ||segs.find(s=>city.test(s)&&s.replace(/san-francisco(-ca)?/i,"").replace(/[-_]/g,"").length>=4)
+        ||segs.find(s=>/^\d+[a-z]?-[a-z]/i.test(s));
+  if(!slug){const i=segs.findIndex(s=>/^san-francisco(-ca)?$/i.test(s));if(i>=0&&segs[i+1]&&/[a-z]{3}/i.test(segs[i+1]))slug=segs[i+1]+"-san-francisco-ca"}
+  if(!slug)return {err:"Couldn't read an address from this link. Paste the street address instead."};
+  let q=dash(slug);
+  q=/\b94\d{3}\b/.test(q)?q.replace(/\b(94\d{3})\b.*$/,"$1"):q.replace(/\b(ca)\b.*$/i,"$1");
+  return {q:q.replace(/\s+san francisco\b/i,", San Francisco,")};
+}
+const geoCache=(()=>{try{return JSON.parse(localStorage.getItem("lk-cache")||"{}")}catch{return {}}})();
+let lastCall=0;
+async function geocode(q){
+  if(geoCache[q])return geoCache[q];
+  const clean=q.replace(/\b(?:apt|unit|ste|suite)\s+[\w-]+|#\s*[\w-]+/gi,"").replace(/\s+,/g,",").replace(/\s{2,}/g," ");
+  for(const t of [...new Set([clean,clean.replace(/\b94\d{3}\b/,"")])]){
+    const wait=lastCall+1100-Date.now(); if(wait>0)await new Promise(r=>setTimeout(r,wait)); lastCall=Date.now();
+    const res=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&bounded=1&viewbox=-122.52,37.835,-122.35,37.70&q="+encodeURIComponent(t));
+    if(!res.ok)throw new Error("lookup service returned "+res.status);
+    const j=await res.json();
+    if(j[0]){
+      const v={lat:+j[0].lat,lng:+j[0].lon,label:j[0].display_name.split(",").slice(0,3).join(",")};
+      geoCache[q]=v; try{localStorage.setItem("lk-cache",JSON.stringify(geoCache))}catch{}
+      return v;
+    }
+  }
+  return null;
+}
+function locate(lat,lng){ // inside an area, or the nearest one if just outside (parks, shoreline)
+  let best=null;
+  for(const a of AREAS){const d=polyMiles(lat,lng,GEO.areas[a.id].poly);if(!best||d<best.d)best={a,d};if(d===0)break}
+  return best.d<0.4?best:null;
+}
+function spotFacts(lat,lng){
+  const hub=FOOD_HUBS.map(h=>({n:h.name,d:miles(lat,lng,h.lat,h.lng)})).sort((x,y)=>x.d-y.d)[0];
+  const park=ALL_PARKS.map(p=>({n:p.name,d:p.dist(lat,lng)})).sort((x,y)=>x.d-y.d)[0];
+  return `This spot: ~${r1(miles(lat,lng,OFFICE.lat,OFFICE.lng)*1.3)} mi to office · Chinese food ${r1(hub.d)} mi · ${esc(park.n)} ${fmtMi(park.d)}`;
+}
+function renderLookup(rows){
+  if(!found.length){$("lk-out").innerHTML="";return}
+  const byId=Object.fromEntries(rows.map(r=>[r.a.id,r]));
+  const ranked=rows.filter(r=>r.ok).sort((x,y)=>y.score-x.score).map(r=>r.a.id);
+  const short=s=>s.length>70?s.slice(0,67)+"…":s;
+  $("lk-out").innerHTML=`<div class="lkwrap"><table class="lk"><thead><tr><th>Listing</th>${CRITS.map(c=>`<th>${c.label}</th>`).join("")}<th>Overall</th></tr></thead><tbody>`+
+    found.map((f,i)=>{
+      const where=`<td class="name"><span class="pin" style="float:left;margin:0 7px 14px 0">${i+1}</span><b>${f.a?esc(f.a.name):esc(f.label||short(f.input))}</b><div>${f.label?esc(f.label):""}</div>`;
+      if(!f.a)return `<tr>${where}<div>${esc(f.err||"Looking up…")}</div></td><td colspan="${CRITS.length+1}"></td></tr>`;
+      const r=byId[f.a.id], k=ranked.indexOf(f.a.id);
+      return `<tr class="lr" data-i="${i}" style="cursor:pointer">${where}<div>${f.d>0?"Just outside the boundary · ":""}${spotFacts(f.lat,f.lng)}</div></td>${pillCells(f.a)}
+        <td data-tip="${esc(`<b>Overall match ${r.score}/100</b><br>${esc(f.a.verdict)}`)}"><span class="ov">${r.score}</span><div style="font-size:11px;color:var(--muted);white-space:nowrap">${k>=0?`#${k+1} of ${ranked.length}`:"filtered out"}</div></td></tr>`;
+    }).join("")+"</tbody></table></div>";
+  document.querySelectorAll("tr.lr").forEach(tr=>tr.onclick=()=>{const f=found[+tr.dataset.i];if(map){map.setView([f.lat,f.lng],15,{animate:false});$("map").scrollIntoView({behavior:"smooth",block:"center"})}});
+}
+function drawPins(){
+  if(!map)return;
+  if(!pinLayer)pinLayer=L.layerGroup().addTo(map);
+  pinLayer.clearLayers();
+  found.forEach((f,i)=>{if(f.lat==null)return;
+    L.marker([f.lat,f.lng],{zIndexOffset:2000,icon:L.divIcon({className:"",html:`<span class="pin">${i+1}</span>`,iconSize:[22,22],iconAnchor:[11,11]})})
+      .addTo(pinLayer).bindTooltip(`<b>${i+1}. ${esc(f.label||f.input)}</b><br>${f.a?esc(f.a.name)+" · click for write-up":esc(f.err||"")}`)
+      .on("click",()=>f.a&&openArea(f.a.id));
+  });
+}
+async function lookup(){
+  const lines=$("lk-in").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,25);
+  try{localStorage.setItem("lk-in",$("lk-in").value)}catch{}
+  found=lines.map(input=>({input}));
+  $("lk-go").disabled=true; render();
+  for(const [i,f] of found.entries()){
+    $("lk-status").textContent=`Looking up ${i+1} of ${found.length}…`;
+    try{
+      const p=parseLine(f.input);
+      const g=p.err?null:p.q?await geocode(p.q):{lat:p.lat,lng:p.lng,label:`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`};
+      if(p.err)f.err=p.err;
+      else if(!g)f.err=`Couldn't find “${p.q}” in San Francisco. Check the spelling or paste the street address.`;
+      else{Object.assign(f,g);const loc=locate(g.lat,g.lng);if(loc){f.a=loc.a;f.d=loc.d}else f.err="Outside the SF neighborhoods covered here."}
+    }catch(e){f.err="Lookup failed ("+e.message+"). Check your connection and try again."}
+    render(); drawPins();
+  }
+  $("lk-go").disabled=false;
+  const ok=found.filter(f=>f.a).length;
+  $("lk-status").textContent=`${ok} of ${found.length} placed on the map. Click a row to zoom to it.`;
+}
+$("lk-go").onclick=lookup;
+$("lk-clear").onclick=()=>{$("lk-in").value="";found=[];$("lk-status").textContent="";try{localStorage.removeItem("lk-in")}catch{}drawPins();render()};
+try{$("lk-in").value=localStorage.getItem("lk-in")||""}catch{}
+
+/* tooltip */
+const tip=$("tip");
+document.addEventListener("mouseover",e=>{const t=e.target.closest("[data-tip]");if(t){tip.innerHTML=t.dataset.tip;tip.style.opacity=1}else tip.style.opacity=0});
+document.addEventListener("mousemove",e=>{
+  if(tip.style.opacity!=="1")return;
+  let x=e.clientX+14,y=e.clientY+14;const r=tip.getBoundingClientRect();
+  if(x+r.width>innerWidth-8)x=e.clientX-r.width-14;
+  if(y+r.height>innerHeight-8)y=e.clientY-r.height-14;
+  tip.style.left=x+"px";tip.style.top=y+"px";
+});
+
+/* ---------- map: neighborhood areas colored by match or heat score ---------- */
+let map=null, layer=null, mapMode="match";
+let heatSel=new Set(["s","d","g"]);
+function initMap(){
+  if(typeof L==="undefined"){$("map").innerHTML='<div class="maperr">The map could not load (Leaflet missing). Everything else still works.</div>';return}
+  map=L.map("map",{scrollWheelZoom:false,zoomSnap:0.25}).fitBounds([[37.706,-122.514],[37.832,-122.357]]);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Boundaries: DataSF',maxZoom:19}).addTo(map);
+  // parks & non-residential land, drawn once
+  Object.entries(GEO.parks).forEach(([n,p])=>L.polygon(p.poly,{stroke:false,fillColor:"#86c27a",fillOpacity:.45}).addTo(map).bindTooltip(`<b>${n}</b><br>Park (no housing)`,{sticky:true}));
+  Object.entries(GEO.other).forEach(([n,p])=>L.polygon(p.poly,{stroke:false,fillColor:"#999",fillOpacity:.25}).addTo(map).bindTooltip(`<b>${n}</b><br>Industrial (no housing)`,{sticky:true}));
+  layer=L.layerGroup().addTo(map);
+  L.marker([OFFICE.lat,OFFICE.lng],{zIndexOffset:1000,icon:L.divIcon({html:'<div style="font-size:26px;line-height:26px;color:#c2410c;text-shadow:0 0 3px #fff,0 0 3px #fff">★</div>',className:"",iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindTooltip("Office: 1515 3rd St");
+  const zl=()=>$("map").classList.toggle("map-nolabels",map.getZoom()<12);
+  map.on("zoomend",zl);zl();
+}
+function heatScore(a){
+  const cs=CRITS.filter(c=>heatSel.has(c.k));
+  if(!cs.length)return 0;
+  return Math.round(100*cs.reduce((t,c)=>t+c.norm(c.get(a)),0)/cs.length);
+}
+function heatColor(t){ // t in 0..1, red -> yellow -> green
+  const stops=[[215,48,39],[252,141,89],[254,224,139],[145,207,96],[26,152,80]];
+  const x=Math.max(0,Math.min(1,t))*(stops.length-1),i=Math.min(stops.length-2,Math.floor(x)),f=x-i;
+  return `rgb(${stops[i].map((v,k)=>Math.round(v+(stops[i+1][k]-v)*f)).join(",")})`;
+}
+function buildHeatChips(){
+  $("heatchips").innerHTML=CRITS.map(c=>`<span class="chip ${heatSel.has(c.k)?'on':''}" data-k="${c.k}">${c.label}</span>`).join(" ");
+  document.querySelectorAll("#heatchips .chip").forEach(ch=>ch.onclick=()=>{const k=ch.dataset.k;heatSel.has(k)?heatSel.delete(k):heatSel.add(k);buildHeatChips();render()});
+}
+$("heat-sync").onclick=()=>{heatSel=new Set(CRITS.filter(c=>weights[c.k]>0).map(c=>c.k));buildHeatChips();render()};
+function setMode(m){mapMode=m;$("m-match").classList.toggle("on",m==="match");$("m-heat").classList.toggle("on",m==="heat");$("heatctl").style.display=m==="heat"?"flex":"none";render()}
+$("m-match").onclick=()=>setMode("match");
+$("m-heat").onclick=()=>setMode("heat");
+
+function updateMap(rows){
+  if(!map)return;
+  layer.clearLayers();
+  const heat=mapMode==="heat";
+  const feats=CRITS.filter(c=>heatSel.has(c.k));
+  if(heat&&!feats.length){$("maplegend").innerHTML="Pick one or more heat features above to color the map. ★ = office.";return}
+  const val=r=>heat?heatScore(r.a):r.score;
+  const shown=rows.filter(r=>heat||r.ok);
+  const vs=shown.map(val), lo=Math.min(...vs), hi=Math.max(...vs);
+  const t=v=>hi>lo?(v-lo)/(hi-lo):1;
+  rows.forEach(r=>{
+    const a=r.a, g=GEO.areas[a.id], v=val(r), on=heat||r.ok;
+    const fill=on?heatColor(t(v)):"#c9c9c9";
+    const poly=L.polygon(g.poly,{stroke:true,color:fill,weight:1,fillColor:fill,fillOpacity:on?.62:.35}).addTo(layer);
+    const edge=L.polyline(g.line,{color:"#fff",weight:2,opacity:.95,interactive:false}).addTo(layer);
+    const detail=heat
+      ? `Heat score <b>${v}</b>/100<br>`+feats.map(c=>`${c.label}: ${c.fmt(a)}`).join("<br>")
+      : `Overall match <b>${v}</b>/100${r.ok?"":" · <i>filtered out</i>"}<br>${a.d[0]}–${a.d[1]} min drive · $${(a.rent/1000).toFixed(1)}k · Safety ${a.s} · Dog ${a.dog}<br><i>${esc(a.best)}</i>`;
+    poly.bindTooltip(`<b>${esc(a.name)}</b> <span style="color:#888">${a.zh}</span><br>${detail}`,{sticky:true});
+    poly.on("mouseover",()=>{edge.setStyle({color:"#1d1f23",weight:3.5});edge.bringToFront()});
+    poly.on("mouseout",()=>edge.setStyle({color:"#fff",weight:2}));
+    poly.on("click",()=>openArea(a.id));
+    L.marker(g.c,{interactive:false,icon:L.divIcon({className:"",html:`<span class="hlabel">${on?v:"–"}</span>`,iconSize:[0,0]})}).addTo(layer);
+  });
+  const range=`<span class="swatch" style="background:${heatColor(0)}"></span>${lo} (lowest)<span class="grad"></span>${hi} (highest)`;
+  $("maplegend").innerHTML = heat
+    ? `<b>Heat score</b> = the average of ${feats.map(c=>c.label).join(" + ")}, each scaled 0–100. Colors stretch from the lowest to the highest area: ${range}. The heatmap ignores filters. <span class="swatch" style="background:#86c27a"></span>park ★ office`
+    : `<b>Overall match</b> for your weights: ${range}. <span class="swatch" style="background:#c9c9c9"></span>filtered out <span class="swatch" style="background:#86c27a"></span>park ★ office. Hover an area for details; click to open its write-up.`;
+}
+
+buildCrits();
+buildHeatChips();
+initMap();
+render();
+</script>
+</body>
+</html>
