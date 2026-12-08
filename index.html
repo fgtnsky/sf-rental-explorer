@@ -79,6 +79,9 @@
   .map-nolabels .hlabel{display:none}
   .leaflet-tooltip{font-size:12px}
   .look{margin-bottom:18px}
+  .office{display:flex;gap:6px}
+  .office input{flex:1;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+  #of-msg{font-size:12px;color:var(--muted);margin-top:6px}
   .look textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:7px;resize:vertical}
   .lkwrap{overflow-x:auto;margin-top:10px}
   .lk thead th{position:static;cursor:default}
@@ -90,11 +93,15 @@
 <body>
 <header>
   <h1>SF Rental Explorer</h1>
-  <p>Comparing 63 SF neighborhoods for a commute to <b>1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area for the full write-up.</p>
+  <p>Comparing 63 SF neighborhoods for a commute to <b id="office-name">1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area for the full write-up.</p>
 </header>
 
 <div class="wrap">
 <aside>
+  <h2>Your office</h2>
+  <div class="office"><input id="of-in" placeholder="Address, or a Google Maps link"><button class="btn" id="of-set">Set</button></div>
+  <div id="of-msg"></div>
+
   <h2>Quick presets</h2>
   <div class="presets">
     <button class="btn" data-preset="balanced">Balanced</button>
@@ -155,7 +162,10 @@
 <script src="data/geo.js"></script>
 <script src="data/areas.js"></script>
 <script>
-const OFFICE = {name:"1515 3rd St", lat:37.7684, lng:-122.3891, q:"1515+3rd+St,+San+Francisco,+CA+94158"};
+const DEFAULT_OFFICE = {name:"1515 3rd St (Mission Bay)", lat:37.7684, lng:-122.3891, q:"1515+3rd+St,+San+Francisco,+CA+94158"};
+let OFFICE = DEFAULT_OFFICE;
+try{const o=JSON.parse(localStorage.getItem("office")||"null");if(o&&isFinite(o.lat)&&isFinite(o.lng))OFFICE=o}catch{}
+const isDefaultOffice = () => OFFICE.lat===DEFAULT_OFFICE.lat&&OFFICE.lng===DEFAULT_OFFICE.lng;
 
 /* ---------- derived values: location, Chinese food, parks, dog score ---------- */
 const KX = Math.cos(37.77*Math.PI/180);
@@ -182,7 +192,7 @@ const r1 = v => Math.round(v*10)/10;
 AREAS.forEach(a=>{
   const g=GEO.areas[a.id];
   [a.lat,a.lng]=g.c;
-  a.mi=r1(miles(a.lat,a.lng,OFFICE.lat,OFFICE.lng)*1.3);           // rough road distance
+  a.d0=a.d;                                                         // hand-estimated times to the default office
   const hubs=FOOD_HUBS.map(h=>({h,d:miles(a.lat,a.lng,h.lat,h.lng)})).sort((x,y)=>x.d-y.d);
   a.cf=r1(hubs[0].d); a.cfHub=hubs[0].h.name;
   // parks: big parks "reach" further, measured from the middle of the area
@@ -203,7 +213,7 @@ const CRITS = [
  {k:"s",label:"Safety",get:a=>a.s,norm:v=>(v-1)/4,fmt:a=>a.s.toFixed(1),note:a=>a.sN},
  {k:"w",label:"Walkability",get:a=>a.w,norm:v=>(v-1)/4,fmt:a=>a.w.toFixed(1),note:a=>a.wN},
  {k:"c",label:"Chill / quiet",get:a=>a.c,norm:v=>(v-1)/4,fmt:a=>a.c.toFixed(1),note:a=>a.cN},
- {k:"d",label:"Commute (drive)",get:a=>a.d[1],norm:v=>1-Math.min(1,Math.max(0,(v-4)/31)),fmt:a=>a.d[0]+"–"+a.d[1]+"m",note:a=>`~${a.mi} mi by road. ${a.cmN}`},
+ {k:"d",label:"Commute (drive)",get:a=>a.d[1],norm:v=>1-Math.min(1,Math.max(0,(v-DLO)/(DHI-DLO))),fmt:a=>a.d[0]+"–"+a.d[1]+"m",note:a=>`~${a.mi} mi by road. ${cmNote(a)}`},
  {k:"r",label:"Affordability",get:a=>a.rent,norm:v=>1-Math.min(1,Math.max(0,(v-2300)/2000)),fmt:a=>"$"+(a.rent/1000).toFixed(1)+"k",note:a=>`~$${a.rent.toLocaleString()}/mo typical 1BR. ${a.rN}`},
  {k:"g",label:"Dog-friendly",get:a=>a.dog,norm:v=>(v-1)/4,fmt:a=>a.dog.toFixed(1),
   note:a=>`Dog culture &amp; housing ${a.dogC} · Greenery ${a.green} · Parks nearby ${a.parkScore}<br>Nearest parks: ${esc(parkLine(a))}${a.olPark&&a.olPark.d>0.6?`<br>Nearest off-leash: ${esc(a.olPark.name)} (${fmtMi(a.olPark.d)})`:""}<br>${esc(a.dN)}`,raw:true},
@@ -261,7 +271,7 @@ function overall(a){
 }
 function passes(a){return FILTERS.every(([id,,fn])=>fn(a,+$(id).value))}
 function cls(n){return n>=0.7?"g":n>=0.45?"m":"b"}
-function dirLink(a){return `https://www.google.com/maps/dir/${encodeURIComponent(a.name.split(/ [\/(–]/)[0]+", San Francisco, CA")}/${OFFICE.q}/data=!4m2!4m1!3e0`}
+function dirLink(a){return `https://www.google.com/maps/dir/${encodeURIComponent(a.name.split(/ [\/(–]/)[0]+", San Francisco, CA")}/${OFFICE.q||OFFICE.lat+","+OFFICE.lng}/data=!4m2!4m1!3e0`}
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}
 const noteHtml = (c,a) => c.raw ? c.note(a) : esc(c.note(a));
 
@@ -315,7 +325,7 @@ function render(){
       <div class="dgrid">
         <div><h4>Safety</h4>${a.sN}</div>
         <div><h4>Walkability &amp; vibe</h4>${a.wN} ${a.cN}</div>
-        <div><h4>Commute to 1515 3rd St</h4>${a.d[0]}–${a.d[1]} min drive, ~${a.mi} mi. ${a.cmN}</div>
+        <div><h4>Commute to ${esc(OFFICE.name)}</h4>${a.d[0]}–${a.d[1]} min drive, ~${a.mi} mi. ${esc(cmNote(a))}</div>
         <div><h4>Price</h4>~$${a.rent.toLocaleString()}/mo typical 1BR. ${a.rN}</div>
         <div><h4>Dog-friendly (${a.dog}/5)</h4>${a.dN} Nearest parks: ${parkLine(a)}. ${a.parksNear} park${a.parksNear===1?"":"s"} within 0.6 mi.</div>
         <div><h4>Chinese food</h4>${CRITS.find(c=>c.k==="cf").note(a)}</div>
@@ -369,17 +379,19 @@ function parseLine(line){
 }
 const geoCache=(()=>{try{return JSON.parse(localStorage.getItem("lk-cache")||"{}")}catch{return {}}})();
 let lastCall=0;
-async function geocode(q){
-  if(geoCache[q])return geoCache[q];
+const SF_BOX="-122.52,37.835,-122.35,37.70", BAY_BOX="-123.1,38.35,-121.45,36.95";
+async function geocode(q,box=SF_BOX){
+  const key=box===SF_BOX?q:"bay|"+q;
+  if(geoCache[key])return geoCache[key];
   const clean=q.replace(/\b(?:apt|unit|ste|suite)\s+[\w-]+|#\s*[\w-]+/gi,"").replace(/\s+,/g,",").replace(/\s{2,}/g," ");
   for(const t of [...new Set([clean,clean.replace(/\b94\d{3}\b/,"")])]){
     const wait=lastCall+1100-Date.now(); if(wait>0)await new Promise(r=>setTimeout(r,wait)); lastCall=Date.now();
-    const res=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&bounded=1&viewbox=-122.52,37.835,-122.35,37.70&q="+encodeURIComponent(t));
+    const res=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&bounded=1&viewbox="+box+"&q="+encodeURIComponent(t));
     if(!res.ok)throw new Error("lookup service returned "+res.status);
     const j=await res.json();
     if(j[0]){
       const v={lat:+j[0].lat,lng:+j[0].lon,label:j[0].display_name.split(",").slice(0,3).join(",")};
-      geoCache[q]=v; try{localStorage.setItem("lk-cache",JSON.stringify(geoCache))}catch{}
+      geoCache[key]=v; try{localStorage.setItem("lk-cache",JSON.stringify(geoCache))}catch{}
       return v;
     }
   }
@@ -444,6 +456,43 @@ $("lk-go").onclick=lookup;
 $("lk-clear").onclick=()=>{$("lk-in").value="";found=[];$("lk-status").textContent="";try{localStorage.removeItem("lk-in")}catch{}drawPins();render()};
 try{$("lk-in").value=localStorage.getItem("lk-in")||""}catch{}
 
+
+/* ---------- office address: default uses hand-estimated drive times, others are estimated from distance ---------- */
+let DLO=4, DHI=35;
+// City part fitted to the hand estimates for the default office (avg error ~2 min); past 8 road miles, freeway pace.
+function driveEst(mi){const c=Math.min(mi,8),h=Math.max(0,mi-8);return [Math.round(3.7+2.65*c+0.6*h),Math.round(8+3.6*c+1.3*h)]}
+const cmNote = a => isDefaultOffice()?a.cmN:"Estimated from distance to your office, so treat it as rough. Use Directions for live traffic.";
+function applyOffice(){
+  const def=isDefaultOffice();
+  AREAS.forEach(a=>{a.mi=r1(miles(a.lat,a.lng,OFFICE.lat,OFFICE.lng)*1.3);a.d=def?a.d0:driveEst(a.mi)});
+  const peaks=AREAS.map(a=>a.d[1]); DLO=Math.min(4,...peaks); DHI=Math.max(35,...peaks);
+  const fd=$("fd"), atMax=+fd.value>=+fd.max; fd.max=DHI; if(atMax)fd.value=DHI;
+  $("office-name").textContent=OFFICE.name;
+  $("of-msg").innerHTML=def?"Default office. Drive times are hand estimates.":`Using <b>${esc(OFFICE.name)}</b>. Drive times are estimated from distance. <a href="#" id="of-reset">Back to 1515 3rd St</a>`;
+  if($("of-reset"))$("of-reset").onclick=e=>{e.preventDefault();setOffice(DEFAULT_OFFICE)};
+  if(officeMarker)officeMarker.setLatLng([OFFICE.lat,OFFICE.lng]).setTooltipContent("Office: "+esc(OFFICE.name));
+}
+function setOffice(o){
+  OFFICE=o;
+  try{isDefaultOffice()?localStorage.removeItem("office"):localStorage.setItem("office",JSON.stringify(o))}catch{}
+  applyOffice(); render();
+}
+async function findOffice(){
+  const text=$("of-in").value.trim(); if(!text)return;
+  $("of-set").disabled=true; $("of-msg").textContent="Looking up…";
+  try{
+    let p=/^https?:/i.test(text)?parseLine(text):(text.match(/^(-?\d{2}\.\d+)\s*,\s*(-?\d{3}\.\d+)$/)?parseLine(text):{q:text.includes(",")?text:text+", San Francisco, CA"});
+    if(p.err)throw new Error(p.err);
+    const place=(text.match(/\/place\/([^/@?]+)/)||[])[1];
+    const g=p.q?await geocode(p.q,BAY_BOX):{lat:p.lat,lng:p.lng,label:place?dash(decodeURIComponent(place)):`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`};
+    if(!g)throw new Error(`Couldn't find “${p.q}” in the Bay Area. Add the city, e.g. “500 Oracle Pkwy, Redwood City”.`);
+    $("of-in").value=""; setOffice({name:g.label,lat:g.lat,lng:g.lng});
+  }catch(e){applyOffice();$("of-msg").insertAdjacentHTML("afterbegin",`<span style="color:var(--bad)">${esc(e.message)}</span><br>`)}
+  $("of-set").disabled=false;
+}
+$("of-set").onclick=findOffice;
+$("of-in").onkeydown=e=>{if(e.key==="Enter")findOffice()};
+
 /* tooltip */
 const tip=$("tip");
 document.addEventListener("mouseover",e=>{const t=e.target.closest("[data-tip]");if(t){tip.innerHTML=t.dataset.tip;tip.style.opacity=1}else tip.style.opacity=0});
@@ -456,7 +505,7 @@ document.addEventListener("mousemove",e=>{
 });
 
 /* ---------- map: neighborhood areas colored by match or heat score ---------- */
-let map=null, layer=null, mapMode="match";
+let map=null, layer=null, mapMode="match", officeMarker=null;
 let heatSel=new Set(["s","d","g"]);
 function initMap(){
   if(typeof L==="undefined"){$("map").innerHTML='<div class="maperr">The map could not load (Leaflet missing). Everything else still works.</div>';return}
@@ -466,7 +515,7 @@ function initMap(){
   Object.entries(GEO.parks).forEach(([n,p])=>L.polygon(p.poly,{stroke:false,fillColor:"#86c27a",fillOpacity:.45}).addTo(map).bindTooltip(`<b>${n}</b><br>Park (no housing)`,{sticky:true}));
   Object.entries(GEO.other).forEach(([n,p])=>L.polygon(p.poly,{stroke:false,fillColor:"#999",fillOpacity:.25}).addTo(map).bindTooltip(`<b>${n}</b><br>Industrial (no housing)`,{sticky:true}));
   layer=L.layerGroup().addTo(map);
-  L.marker([OFFICE.lat,OFFICE.lng],{zIndexOffset:1000,icon:L.divIcon({html:'<div style="font-size:26px;line-height:26px;color:#c2410c;text-shadow:0 0 3px #fff,0 0 3px #fff">★</div>',className:"",iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindTooltip("Office: 1515 3rd St");
+  officeMarker=L.marker([OFFICE.lat,OFFICE.lng],{zIndexOffset:1000,icon:L.divIcon({html:'<div style="font-size:26px;line-height:26px;color:#c2410c;text-shadow:0 0 3px #fff,0 0 3px #fff">★</div>',className:"",iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindTooltip("Office: "+esc(OFFICE.name));
   const zl=()=>$("map").classList.toggle("map-nolabels",map.getZoom()<12);
   map.on("zoomend",zl);zl();
 }
@@ -521,6 +570,7 @@ function updateMap(rows){
 
 buildCrits();
 buildHeatChips();
+applyOffice();
 initMap();
 render();
 </script>
