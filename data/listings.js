@@ -71,5 +71,90 @@ const LISTINGS = {
        p:"$7,439", s:"Apartment · 2 bd / 2.5 ba · 1,195 sq ft", a:"Dec 21", pk:"Building parking (confirm)",
        n:"Renovated high-rise units with city views and new gray/white kitchens. On the Van Ness edge of Pac Heights. Also #0907 (1 bd, 753 sq ft, $6,464, now)."}
     ]
+    ,
+    mbay: [
+      {t:"Madrone #1002 (420 Mission Bay Blvd N)", u:"https://www.zillow.com/homedetails/420-Mission-Bay-Blvd-N-UNIT-1002-San-Francisco-CA-94158/116089720_zpid/",
+       p:"$10,500", s:"Condo · 2 bd / 2 ba · 1,492 sq ft", a:"Now", pk:"Attached garage",
+       n:"10th floor with sweeping bay views, floor-to-ceiling windows, central AC, balcony. Modern, if a bit dark-toned. No pets."},
+      {t:"Azure · #T-1501", u:"https://www.zillow.com/apartments/san-francisco-ca/azure/65Xp8V/",
+       p:"$7,190", s:"Apartment · 2 bd / 2 ba · 1,037 sq ft", a:"Dec 15", pk:"Building garage (confirm cost)",
+       n:"Waterfront high-rise, 15th floor, floor-to-ceiling windows and balcony. Also #T-0409 (1,154 sq ft, $6,571, Dec 14) and lower floors from $6,116."},
+      {t:"480 Mission Bay Blvd N · #534", u:"https://www.zillow.com/b/480-mission-bay-blvd-n-san-francisco-ca-ChKzCP/",
+       p:"$8,500", s:"Condo · 2 bd · 1,250 sq ft", a:"Now", pk:"Building garage (confirm)",
+       n:"Modern condo building, big windows, gray-and-white finishes. Also #639 (1,593 sq ft, $11,500, now) and #203 (1,200 sq ft, $8,000, Dec 19)."},
+      {t:"Channel Mission Bay · #305", u:"https://www.zillow.com/apartments/san-francisco-ca/channel-mission-bay/5XjKrx/",
+       p:"$6,648", s:"Apartment · 2 bd / 2 ba · 963 sq ft", a:"Now", pk:"Building garage (confirm cost)",
+       n:"Bright modern units with big windows and dark-wood kitchens. Also #458 (985 sq ft, $6,515, Dec 12)."},
+      {t:"Venue · #310 (1155 4th St)", u:"https://www.zillow.com/apartments/san-francisco-ca/venue-apartments/5XjKYs/",
+       p:"$6,893", s:"Apartment · 2 bd / 2 ba · 1,047 sq ft", a:"Jan 1", pk:"Building garage (confirm cost)",
+       n:"Clean but ~2010 finishes; some units have small patios. Strata next door is similar (#322, 1,113 sq ft, $7,179, now)."},
+      {t:"Mission Bay by Windsor · #324", u:"https://www.zillow.com/apartments/san-francisco-ca/mission-bay-by-windsor/CmPfSc/",
+       p:"$7,158", s:"Apartment · 2 bd / 2 ba · 994 sq ft", a:"Jan 7", pk:"Building garage (confirm cost)", flag:"Available Jan 7 exactly, not before",
+       n:"Bright modern units with light wood and quartz."}
+    ],
+    telegraph: [
+      {t:"101 Lombard St · #119", u:"https://www.zillow.com/b/101-lombard-st-san-francisco-ca-Cm38m8/",
+       p:"$5,500", s:"Condo · 1 bd · 1,056 sq ft", a:"Now", pk:"Building garage (confirm)",
+       n:"Renovated units with bay and Coit Tower views, balconies, building pool. A 3 bd / 1,790 sq ft unit is also listed at $11,950, available now."}
+    ],
+    duboce: [
+      {t:"2247 15th St", u:"https://www.zillow.com/homedetails/2247-15th-St-San-Francisco-CA-94114/15143668_zpid/",
+       p:"$9,750", s:"Condo · 3 bd / 2 ba · 1,455 sq ft", a:"Now", pk:"1 open parking space",
+       n:"Grand remodeled Edwardian: soaring ceilings, tall windows, fireplace, refinished hardwood. Laundry is listed as both in-unit and in-basement, so confirm. Some photos virtually staged."},
+      {t:"400 Duboce Ave · #219", u:"https://www.zillow.com/apartments/san-francisco-ca/400-duboce-avenue/5XjKzX/",
+       p:"$6,590", s:"Apartment · 2 bd / 1 ba · 821 sq ft", a:"Now", pk:"Building parking (confirm)",
+       n:"Classic building, freshly refreshed: bright rooms, hardwood, new white kitchen. Pet-friendly."}
+    ],
+    castro: [
+      {t:"37 Grand View Ter", u:"https://www.zillow.com/homedetails/37-Grand-View-Ter-San-Francisco-CA-94114/61288403_zpid/",
+       p:"$7,000", s:"Condo · 2 bd / 2 ba · 1,127 sq ft", a:"Now", pk:"Attached garage",
+       n:"Top floor on a quiet cul-de-sac overlooking Kite Hill. Freshly remodeled kitchen and baths, gas fireplace. Cats and small dogs OK."},
+      {t:"4351 17th St", u:"https://www.zillow.com/homedetails/4351-17th-St-San-Francisco-CA-94114/15128345_zpid/",
+       p:"$6,500", s:"Condo · 2 bd / 1 ba + bonus room · 1,230 sq ft", a:"Now", pk:"Garage",
+       n:"Full-floor Edwardian in Corona Heights with Twin Peaks views, lots of light, updated kitchen and bath. Cats OK."},
+      {t:"4332 20th St", u:"https://www.zillow.com/homedetails/4332-20th-St-San-Francisco-CA-94114/2081279000_zpid/",
+       p:"$8,100", s:"Flat · 2 bd / 1 ba · 1,000 sq ft", a:"Jan 17", pk:"Off-street", flag:"Available Jan 17, after your Jan 7 cutoff",
+       n:"Furnished Victorian flat with views, modern kitchen, backyard with hot tub. Flexible lease."}
+    ],
+    lonemtn: [
+      {t:"43 Barcelona Ave", u:"https://www.zillow.com/homedetails/43-Barcelona-Ave-San-Francisco-CA-94115/2053863065_zpid/",
+       p:"$8,995", s:"Flat · 3 bd / 2 ba · 1,800 sq ft", a:"Now", pk:"1 garage space",
+       n:"Renovated top floor with sweeping views from Sutro Tower to the Golden Gate Bridge and ocean. Very bright, hardwood, gas fireplace."},
+      {t:"704 Arguello Blvd", u:"https://www.zillow.com/homedetails/704-Arguello-Blvd-704-San-Francisco-CA-94118/466528550_zpid/",
+       p:"$6,697", s:"Flat · 2 bd / 1 ba · 1,325 sq ft", a:"Now", pk:"Garage with EV charging",
+       n:"Renovated: gray shaker kitchen, glass-shower bath, hardwood, sunny living room with fireplace. Pets OK."},
+      {t:"16 Loyola Ter", u:"https://www.zillow.com/homedetails/16-Loyola-Ter-San-Francisco-CA-94117/2071206704_zpid/",
+       p:"$8,380", s:"Flat · 3 bd / 2 ba · 1,275 sq ft", a:"Now", pk:"Attached garage",
+       n:"Renovated first-floor flat with built-ins and fireplace. Some rooms look dim in photos. No pets."}
+    ],
+    valencia: [
+      {t:"555 Bartlett St #310", u:"https://www.zillow.com/homedetails/555-Bartlett-St-APT-310-San-Francisco-CA-94110/111927370_zpid/",
+       p:"$5,000", s:"Condo · 2 bd / 2 ba · 885 sq ft", a:"Now", pk:"Attached garage",
+       n:"Modern 2000s building, bright and clean, city views from the roof. Furnished or unfurnished. No pets."},
+      {t:"341 Bartlett St", u:"https://www.zillow.com/homedetails/341-Bartlett-St-San-Francisco-CA-94110/2098709454_zpid/",
+       p:"$7,000", s:"Flat · 2 bd / 1 ba · 1,768 sq ft", a:"Now", pk:"Attached garage",
+       n:"Big upper railroad flat with bay windows and refinished hardwood. Fresh paint, but finishes are older. Pets OK."}
+    ],
+    glenpark: [
+      {t:"931 Bosworth St #A", u:"https://www.zillow.com/homedetails/931-Bosworth-St-APT-A-San-Francisco-CA-94131/15185700_zpid/",
+       p:"$5,500", s:"Condo · 2 bd / 2 ba · 1,194 sq ft", a:"Dec 15", pk:"Attached garage",
+       n:"Newly painted with an updated white kitchen and small deck, near BART. 1980s condo; photos are a bit dim. No pets."}
+    ],
+    presheights: [
+      {t:"3401 Clay St · #301", u:"https://www.zillow.com/apartments/san-francisco-ca/3401-clay-street-apartments/5j4BkB/",
+       p:"$6,975", s:"Apartment · 2 bd / 1 ba · 825 sq ft", a:"Now", pk:"Building parking (confirm)",
+       n:"Art deco building at Clay & Walnut; units being updated with new floors and appliances. Only exterior photos posted, so see it first."}
+    ],
+    doloresheights: [
+      {t:"390 Liberty St · #01", u:"https://www.zillow.com/apartments/san-francisco-ca/390-liberty/9NKmCp/",
+       p:"$6,845", s:"Apartment · 2 bd / 2 ba · 952 sq ft", a:"Now", pk:"Building parking (confirm)",
+       n:"Classic building near Dolores Park. Only exterior and lobby photos posted, so interior quality is unknown."}
+    ],
+    cole: [
+      {t:"301 Crestmont Dr", u:"https://www.zillow.com/homedetails/301-Crestmont-Dr-San-Francisco-CA-94131/15127999_zpid/",
+       p:"$8,900", s:"Condo · 3 bd / 3 ba · 2,300 sq ft", a:"Not listed", pk:"Attached garage", flag:"No move-in date listed: ask before planning around Jan 7",
+       n:"Huge, with treetop views and a partial ocean view, remodeled marble baths. Photos show it furnished by current occupants. No pets."}
+    ],
+    missiondolores: [], chinatown: [], alamo: []
   }
 };

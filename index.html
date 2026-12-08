@@ -68,6 +68,9 @@
   .dscore{margin:12px 0 8px;color:var(--muted)} .dscore b{font-size:26px;color:var(--ink)}
   .verdict{border-left:3px solid var(--accent);padding:8px 12px;background:#fcfbf8;margin-bottom:10px}
   .tl{border-top:1px solid var(--line);padding-top:10px;margin-bottom:6px}
+  .tl summary{cursor:pointer;list-style:none;justify-content:flex-start;gap:8px}
+  .tl summary::-webkit-details-marker{display:none}
+  .tl summary::before{content:"▸";color:var(--muted)} .tl[open] summary::before{content:"▾"}
   .tlnote{font-size:12px;color:var(--muted);font-weight:400}
   .li{padding:8px 0 8px 10px;border-left:3px solid var(--good);margin:8px 0;font-size:13px}
   .li.flagged{border-left-color:var(--mid)}
@@ -245,7 +248,7 @@ const CRITS = [
 ];
 
 const PRESETS = {
- balanced:{s:2,w:2,c:2,d:2,r:2,g:2,cf:1,f:1},
+ balanced:{s:2,w:2,c:2,d:2,r:2,g:2,cf:2,f:2},
  commute:{s:2,w:1,c:1,d:3,r:1,g:1,cf:0,f:1},
  dog:{s:2,w:1,c:2,d:1,r:1,g:3,cf:0,f:1},
  budget:{s:2,w:1,c:1,d:1,r:3,g:1,cf:0,f:0},
@@ -324,16 +327,17 @@ function zillowLinks(a){
   return names.map(n=>`<a href="https://www.zillow.com/${zSlug(n)}-san-francisco-ca/rentals/" target="_blank" rel="noopener">${esc(n)}</a>`).join(" · ");
 }
 function listingsHtml(a){
-  const L=(typeof LISTINGS!=="undefined"&&LISTINGS.areas[a.id])||[];
-  if(!L.length)return "";
-  return `<div class="tl"><div class="dlab">Top listings <span class="tlnote">checked ${esc(LISTINGS.checked)}</span></div>
+  const L=typeof LISTINGS!=="undefined"?LISTINGS.areas[a.id]:null;
+  if(!L)return "";
+  if(!L.length)return `<div class="tl"><div class="dlab">Top listings <span class="tlnote">checked ${esc(LISTINGS.checked)}</span></div><div class="tlnote">No listings met all your requirements when checked. Try the Zillow links above.</div></div>`;
+  return `<details class="tl"><summary class="dlab">Top listings (${L.length}) <span class="tlnote">checked ${esc(LISTINGS.checked)}</span></summary>
     <div class="tlnote">750+ sq ft · $5k–12k · in-unit W/D · parking · available by Jan 7. Ranked by photos, views, size and quality.</div>
     ${L.map((x,i)=>`<div class="li${x.flag?" flagged":""}">
       <a href="${esc(x.u)}" target="_blank" rel="noopener"><b>${i+1}. ${esc(x.t)}</b> ↗</a>
       <div class="lmeta"><b>${esc(x.p)}/mo</b> · ${esc(x.s)} · Available ${esc(x.a)} · ${esc(x.pk)}</div>
       ${x.flag?`<div class="lflag">${esc(x.flag)}</div>`:""}
       <div>${esc(x.n)}</div></div>`).join("")}
-    <div class="tlnote">Rentals go fast. Re-check on Zillow before you plan a visit.</div></div>`;
+    <div class="tlnote">Rentals go fast. Re-check on Zillow before you plan a visit.</div></details>`;
 }
 function renderDrawer(rows){
   const dr=$("drawer"), a=AREAS.find(x=>x.id===openId);
