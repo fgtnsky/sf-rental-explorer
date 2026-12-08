@@ -67,6 +67,12 @@
   #drawer .x{position:absolute;top:12px;right:14px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:4px 8px}
   .dscore{margin:12px 0 8px;color:var(--muted)} .dscore b{font-size:26px;color:var(--ink)}
   .verdict{border-left:3px solid var(--accent);padding:8px 12px;background:#fcfbf8;margin-bottom:10px}
+  .tl{border-top:1px solid var(--line);padding-top:10px;margin-bottom:6px}
+  .tlnote{font-size:12px;color:var(--muted);font-weight:400}
+  .li{padding:8px 0 8px 10px;border-left:3px solid var(--good);margin:8px 0;font-size:13px}
+  .li.flagged{border-left-color:var(--mid)}
+  .li a{text-decoration:none} .lmeta{color:var(--ink);margin:2px 0}
+  .lflag{color:var(--mid);font-weight:600}
   .zl{font-size:13.5px;margin:2px 0 8px;color:var(--muted)} .zl a{white-space:nowrap}
   .dact{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px}
   .ditem{padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}
@@ -177,6 +183,7 @@
 <script src="vendor/leaflet.js"></script>
 <script src="data/geo.js"></script>
 <script src="data/areas.js"></script>
+<script src="data/listings.js"></script>
 <script>
 const DEFAULT_OFFICE = {name:"1515 3rd St (Mission Bay)", lat:37.7684, lng:-122.3891, q:"1515+3rd+St,+San+Francisco,+CA+94158"};
 let OFFICE = DEFAULT_OFFICE;
@@ -316,6 +323,18 @@ function zillowLinks(a){
   if(!names)return `<a href="https://www.zillow.com/homes/for_rent/${encodeURIComponent(a.name.split(" /")[0].replace(/ /g,"-"))},-San-Francisco,-CA_rb/" target="_blank" rel="noopener">${esc(a.name)}</a>`;
   return names.map(n=>`<a href="https://www.zillow.com/${zSlug(n)}-san-francisco-ca/rentals/" target="_blank" rel="noopener">${esc(n)}</a>`).join(" · ");
 }
+function listingsHtml(a){
+  const L=(typeof LISTINGS!=="undefined"&&LISTINGS.areas[a.id])||[];
+  if(!L.length)return "";
+  return `<div class="tl"><div class="dlab">Top listings <span class="tlnote">checked ${esc(LISTINGS.checked)}</span></div>
+    <div class="tlnote">750+ sq ft · $5k–12k · in-unit W/D · parking · available by Jan 7. Ranked by photos, views, size and quality.</div>
+    ${L.map((x,i)=>`<div class="li${x.flag?" flagged":""}">
+      <a href="${esc(x.u)}" target="_blank" rel="noopener"><b>${i+1}. ${esc(x.t)}</b> ↗</a>
+      <div class="lmeta"><b>${esc(x.p)}/mo</b> · ${esc(x.s)} · Available ${esc(x.a)} · ${esc(x.pk)}</div>
+      ${x.flag?`<div class="lflag">${esc(x.flag)}</div>`:""}
+      <div>${esc(x.n)}</div></div>`).join("")}
+    <div class="tlnote">Rentals go fast. Re-check on Zillow before you plan a visit.</div></div>`;
+}
 function renderDrawer(rows){
   const dr=$("drawer"), a=AREAS.find(x=>x.id===openId);
   document.body.classList.toggle("drawer-open",!!a);
@@ -328,6 +347,7 @@ function renderDrawer(rows){
     <div class="verdict">${esc(a.verdict)}</div>
     <div class="dact"><button class="btn sm" id="dr-map">Show on map</button><a href="${dirLink(a)}" target="_blank" rel="noopener">Directions ↗</a></div>
     <div class="zl">Rentals on Zillow ↗ ${zillowLinks(a)}</div>
+    ${listingsHtml(a)}
     ${CRITS.map(c=>`<div class="ditem"><div class="dlab">${c.label}<span class="pill ${cls(c.norm(c.get(a)))}">${c.fmt(a)}</span></div><div>${noteHtml(c,a)}</div></div>`).join("")}
     <div class="ditem"><div class="dlab">How people talk about it</div><div>${esc(a.vibe)}</div></div>`;
   $("dr-x").onclick=()=>openArea(null);
