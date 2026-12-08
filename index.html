@@ -67,6 +67,7 @@
   #drawer .x{position:absolute;top:12px;right:14px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:4px 8px}
   .dscore{margin:12px 0 8px;color:var(--muted)} .dscore b{font-size:26px;color:var(--ink)}
   .verdict{border-left:3px solid var(--accent);padding:8px 12px;background:#fcfbf8;margin-bottom:10px}
+  .zl{font-size:13.5px;margin:2px 0 8px;color:var(--muted)} .zl a{white-space:nowrap}
   .dact{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px}
   .ditem{padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}
   .dlab{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:3px}
@@ -294,14 +295,26 @@ function topReasons(a){
   return CRITS.filter(c=>weights[c.k]>0).map(c=>({c,n:c.norm(c.get(a))*weights[c.k]})).sort((x,y)=>y.n-x.n).slice(0,3).map(x=>x.c.label.toLowerCase());
 }
 function openArea(id){openId=id;render()}
-// Zillow rentals search framed to the area's bounding box (a rectangle, so edges of neighboring areas show too)
-function zillowLink(a){
-  let n=-90,s=90,e=-180,w=180;
-  GEO.areas[a.id].poly.forEach(rings=>rings[0].forEach(([la,ln])=>{n=Math.max(n,la);s=Math.min(s,la);e=Math.max(e,ln);w=Math.min(w,ln)}));
-  const f=v=>({value:v});
-  const q={pagination:{},isMapVisible:true,isListVisible:true,mapBounds:{north:n,south:s,east:e,west:w},
-    filterState:{fr:f(true),fsba:f(false),fsbo:f(false),nc:f(false),cmsn:f(false),auc:f(false),fore:f(false)}};
-  return "https://www.zillow.com/san-francisco-ca/rentals/?searchQueryState="+encodeURIComponent(JSON.stringify(q));
+// Zillow's own neighborhood names (from Zillow Research's public neighborhood data). Named neighborhood
+// pages open correctly in the Zillow app; areas that combine several Zillow neighborhoods get one link each.
+const ZILLOW={mbay:["Mission Bay"],dogpatch:["Dogpatch","Central Waterfront"],showplace:["Showplace Square"],potrero_n:["Potrero Hill"],potrero_s:["Potrero Hill"],
+ southbeach:["South Beach"],rincon:["Rincon Hill"],soma_e:["South of Market"],soma_c:["South of Market"],soma_w:["South of Market"],fidi:["Financial District"],
+ union:["Downtown"],tenderloin:["Tenderloin"],civic:["Civic Center"],lowernob:["Lower Nob Hill"],nob:["Nob Hill"],polk:["Polk Gulch"],russian:["Russian Hill"],
+ northbeach:["North Beach"],telegraph:["Telegraph Hill"],chinatown:["Chinatown"],wharf:["Fisherman's Wharf","North Waterfront"],marina:["Marina District"],
+ cowhollow:["Cow Hollow"],pacheights:["Pacific Heights"],lowerpac:["Lower Pacific Heights"],presheights:["Presidio Heights","Laurel Heights"],
+ japantown:["Japantown","Cathedral Hill"],westernadd:["Western Addition"],alamo:["Alamo Square"],lonemtn:["Lone Mountain","Anza Vista"],hayes:["Hayes Valley"],
+ lowerhaight:["Lower Haight"],haight:["Haight","Panhandle"],cole:["Cole Valley","Parnassus Heights"],duboce:["Duboce Triangle"],castro:["Castro","Eureka Valley"],
+ doloresheights:["Dolores Heights"],missiondolores:["Mission Dolores"],valencia:["Mission"],nemission:["Mission"],calle24:["Mission"],noe:["Noe Valley"],
+ bernal:["Bernal Heights"],glenpark:["Glen Park"],sunnyside:["Sunnyside","Westwood Park"],twinpeaks:["Diamond Heights","Midtown Terrace"],
+ westportal:["West Portal","Forest Hill"],miraloma:["Miraloma Park","St. Francis Wood"],innersunset:["Inner Sunset","Golden Gate Heights"],
+ outersunset:["Outer Sunset"],parkside:["Parkside"],lakeshore:["Stonestown","Parkmerced"],innerrich:["Inner Richmond"],outerrich:["Outer Richmond"],
+ seacliff:["Seacliff","Lake Street"],excelsior:["Excelsior","Outer Mission"],ingleside:["Ingleside","Oceanview"],portola:["Portola","University Mound"],
+ vizvalley:["Visitacion Valley"],bayview:["Bayview"],hunters:["Hunters Point"]};
+const zSlug=n=>n.toLowerCase().replace(/['.]/g,"").replace(/\s+/g,"-");
+function zillowLinks(a){
+  const names=ZILLOW[a.id];
+  if(!names)return `<a href="https://www.zillow.com/homes/for_rent/${encodeURIComponent(a.name.split(" /")[0].replace(/ /g,"-"))},-San-Francisco,-CA_rb/" target="_blank" rel="noopener">${esc(a.name)}</a>`;
+  return names.map(n=>`<a href="https://www.zillow.com/${zSlug(n)}-san-francisco-ca/rentals/" target="_blank" rel="noopener">${esc(n)}</a>`).join(" · ");
 }
 function renderDrawer(rows){
   const dr=$("drawer"), a=AREAS.find(x=>x.id===openId);
@@ -313,7 +326,8 @@ function renderDrawer(rows){
     <div class="best">${esc(a.best)}</div>
     <div class="dscore"><b>${r.score}</b>/100 overall match · ${k>=0?`#${k+1} of ${ranked.length}`:"filtered out by your limits"}</div>
     <div class="verdict">${esc(a.verdict)}</div>
-    <div class="dact"><button class="btn sm" id="dr-map">Show on map</button><a href="${zillowLink(a)}" target="_blank" rel="noopener">Rentals on Zillow ↗</a><a href="${dirLink(a)}" target="_blank" rel="noopener">Directions ↗</a></div>
+    <div class="dact"><button class="btn sm" id="dr-map">Show on map</button><a href="${dirLink(a)}" target="_blank" rel="noopener">Directions ↗</a></div>
+    <div class="zl">Rentals on Zillow ↗ ${zillowLinks(a)}</div>
     ${CRITS.map(c=>`<div class="ditem"><div class="dlab">${c.label}<span class="pill ${cls(c.norm(c.get(a)))}">${c.fmt(a)}</span></div><div>${noteHtml(c,a)}</div></div>`).join("")}
     <div class="ditem"><div class="dlab">How people talk about it</div><div>${esc(a.vibe)}</div></div>`;
   $("dr-x").onclick=()=>openArea(null);
