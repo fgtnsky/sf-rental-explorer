@@ -15,6 +15,30 @@
   header{padding:22px 28px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
   header h1{margin:0;font-size:22px;letter-spacing:-.01em}
   header p{margin:4px 0 0;color:var(--muted)}
+  .hrow{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  #notes-btn{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+  #notes{position:fixed;inset:0;z-index:4000;background:var(--bg);overflow-y:auto;display:none}
+  #notes.on{display:block}
+  .nw{max-width:860px;margin:0 auto;padding:16px 18px 60px}
+  .nhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2;border-bottom:1px solid var(--line)}
+  .nhead h2{margin:0;font-size:20px}
+  .nact{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .nstat{font-size:12px;color:var(--muted)} .nstat.warn{color:var(--bad);font-weight:600}
+  .nlogin{max-width:320px;margin:60px auto;text-align:center}
+  .nlogin input{font-size:22px;letter-spacing:.3em;text-align:center;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;margin:12px 0}
+  .nday{margin:22px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .nday.today{color:var(--accent);font-weight:700}
+  .vcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
+  .vcard.gone{opacity:.55}
+  .vtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap} .vtime{font-weight:700;min-width:62px} .vloc{font-weight:600;font-size:15px}
+  .vmeta{font-size:13px;color:var(--muted);margin:3px 0}
+  .vres{font-size:13px;margin:6px 0} .vres summary{cursor:pointer;font-weight:600}
+  .vres h5{margin:8px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .vres ul{margin:0;padding-left:18px}
+  .nlist{margin:8px 0;font-size:13px} .nitem{border-left:3px solid var(--line);padding:4px 8px;margin:6px 0;white-space:pre-wrap}
+  .nitem.pending{border-left-color:var(--mid)} .nitem .nby{color:var(--muted);font-size:12px;white-space:normal}
+  .nform{display:grid;gap:6px;margin-top:8px} .nform textarea{width:100%;min-height:64px;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:7px}
+  .nform .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .nform input,.nform select{font:inherit;font-size:16px;padding:5px 8px;border:1px solid var(--line);border-radius:7px}
   .wrap{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;min-height:calc(100vh - 80px)}
   aside{background:var(--panel);border-right:1px solid var(--line);padding:18px 20px;overflow:auto;max-height:100vh;position:sticky;top:0;align-self:start}
   aside h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:18px 0 8px}
@@ -126,7 +150,7 @@
 </head>
 <body>
 <header>
-  <h1>SF Rental Explorer</h1>
+  <div class="hrow"><h1>SF Rental Explorer</h1><button class="btn" id="notes-btn">Notes Taking</button></div>
   <p>Comparing 63 SF neighborhoods for a commute to <b id="office-name">1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area to open its write-up.</p>
 </header>
 
@@ -196,6 +220,12 @@
 </main>
 </div>
 <div id="drawer" role="dialog" aria-label="Neighborhood details"></div>
+<div id="notes" role="dialog" aria-label="Notes Taking"><div class="nw">
+  <div class="nhead"><h2>Notes Taking</h2><div class="nact"><span class="nstat" id="n-stat"></span>
+    <button class="btn sm" id="n-refresh">Refresh</button><a class="btn sm" id="n-sheet" target="_blank" rel="noopener" style="display:none;text-decoration:none">Sheet ↗</a>
+    <button class="btn sm" id="n-lock">Lock</button><button class="btn sm" id="n-close">Close</button></div></div>
+  <div id="n-body"></div>
+</div></div>
 <div id="tip"></div>
 <script src="vendor/leaflet.js"></script>
 <script src="data/geo.js"></script>
@@ -699,6 +729,94 @@ function updateMap(rows){
     ? `<b>Heat score</b> = the average of ${feats.map(c=>c.label).join(" + ")}, each scaled 0–100. Colors stretch from the lowest to the highest area: ${range}. The heatmap ignores filters. <span class="swatch" style="background:#86c27a"></span>park ★ office`
     : `<b>Overall match</b> for your weights: ${range}. <span class="swatch" style="background:#c9c9c9"></span>filtered out <span class="swatch" style="background:#86c27a"></span>park ★ office. Hover an area for details; click to open its write-up.`;
 }
+
+/* ---------- Notes Taking (private: data lives in the Google Sheet, behind the password) ---------- */
+const NOTES_API = "https://script.google.com/macros/s/AKfycbx6orMf9WGeRK9294egilIJIVPAKX-pwt9P_swPPyPy2oKXqcI5d_eHgkFbcrc6yat7nw/exec"; // Apps Script web app URL (…/exec). Not secret: every request needs the password key.
+const NK="notes-key", NOUT="notes-outbox", NAUTH="notes-author";
+let nData=null, nBusy=false;
+const ls={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function napi(body){
+  const r=await fetch(NOTES_API,{method:"POST",body:JSON.stringify({...body,k:ls.get(NK,"")})});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  return r.json();
+}
+function nOpen(){$("notes").classList.add("on");document.body.style.overflow="hidden";if(!ls.get(NK,"")){nLogin();return}const c=ls.get("notes-cache",null);if(c&&c.visits){nData=c;nRender()}nLoad()} // show the last copy at once, then refresh
+function nClose(){$("notes").classList.remove("on");document.body.style.overflow=""}
+function nLogin(msg){
+  $("n-sheet").style.display="none";$("n-stat").textContent="";
+  $("n-body").innerHTML=`<form class="nlogin" id="n-form"><p>Enter the password to open your visit notes.</p>
+    <input type="password" inputmode="numeric" autocomplete="current-password" id="n-pw" aria-label="Password">
+    <button class="btn" style="width:100%">Unlock</button><p class="nstat warn" id="n-err">${esc(msg||"")}</p>
+    ${NOTES_API?"":`<p class="nstat warn">Not connected yet: the notes backend URL hasn't been set.</p>`}</form>`;
+  $("n-pw").focus();
+  $("n-form").onsubmit=async e=>{e.preventDefault();ls.set(NK,await sha256("sfre:"+$("n-pw").value));nLoad()};
+}
+async function nLoad(fresh){
+  if(!NOTES_API){nLogin();return}
+  const st=$("n-stat"); st.className="nstat"; st.textContent=nData?"Updating from the sheet…":"Loading (first load can take ~20 s)…";
+  try{
+    const d=await napi({a:"list",fresh:!!fresh});
+    if(d.error){ if(/wrong|not set/.test(d.error)){ls.set(NK,"");nLogin(d.error==="wrong password"?"Wrong password.":d.error)} else if(d.error==="locked"){ls.set(NK,"");nLogin("Too many wrong tries. Locked for an hour.")} else $("n-stat").textContent="Error: "+d.error; return }
+    nData=d; nRender(); nFlush();
+  }catch(e){ nData=nData||ls.get("notes-cache",null); if(nData)nRender(); $("n-stat").textContent="Offline: showing the last copy. Notes you add are kept on this device and sent when you're back online."; $("n-stat").className="nstat warn" }
+  if(nData&&nData.visits)ls.set("notes-cache",nData);
+}
+const fmtT=t=>{const m=String(t||"").match(/^1899-12-3\dT(\d\d):(\d\d)/);if(!m)return String(t||"");const h=+m[1];return `${h%12||12}${+m[2]?":"+m[2]:""}${h<12?"am":"pm"}`}; // Sheets turns "10am" into a time value
+const fmtD=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)T/);return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString(undefined,{month:"short",day:"numeric"}):String(d||"")};
+const nWhen=t=>{t=fmtT(t);const m=String(t||"").toLowerCase().match(/(\d{1,2})(?::(\d\d))?\s*(am|pm)?|noon/);if(!m)return 99;if(m[0]==="noon")return 12;let h=+m[1]+(+m[2]||0)/60;if(m[3]==="pm"&&h<12)h+=12;return h};
+const bullets=s=>String(s||"").split(/\n+/).map(x=>x.replace(/^[-•*]\s*/,"").trim()).filter(Boolean);
+function nRender(){
+  const out=ls.get(NOUT,[]), vis=[...(nData.visits||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date))||nWhen(a.time)-nWhen(b.time));
+  if(nData.sheet){$("n-sheet").href=nData.sheet;$("n-sheet").style.display=""}
+  const today=new Date(), iso=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+  let html="", day="";
+  if(!vis.length)html=`<p class="nstat">No visits yet. Add tours under the "tours" heading in your Google Doc (a date line like 12/9, then a table with Time, Location and Note columns).</p>`;
+  vis.forEach(v=>{
+    const d=String(v.date).slice(0,10);
+    if(d!==day){day=d;const dt=new Date(d+"T12:00:00");html+=`<div class="nday${d===iso?" today":""}">${d===iso?"Today · ":""}${dt.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})}${v.area_label?" · "+esc(v.area_label):""}</div>`}
+    const a=AREAS.find(x=>x.id===v.neighborhood);
+    const notes=[...(nData.notes||[]).filter(n=>n.visit_id===v.id).map(n=>({...n,saved:true})),...out.filter(n=>n.visit_id===v.id&&!(nData.notes||[]).some(m=>m.client_id===n.client_id))];
+    const facts=[v.type,v.beds&&v.baths?`${v.beds} bd / ${v.baths} ba`:"",v.price?"$"+String(v.price).replace(/^\$/,""):"",v.available?"available "+fmtD(v.available):""].filter(Boolean).map(esc).join(" · ");
+    const sec=(t,s)=>bullets(s).length?`<h5>${t}</h5><ul>${bullets(s).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
+    html+=`<div class="vcard${v.status==="not in doc"?" gone":""}">
+      <div class="vtop"><span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span>${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
+      <div class="vmeta">${[v.address&&v.address!==v.location?esc(v.address):"",facts,v.doc_note?"Doc: "+esc(v.doc_note):""].filter(Boolean).join(" · ")}</div>
+      ${a?`<div class="vmeta">${esc(a.name)} · overall <b>${overall(a)}</b>/100 · <a href="#" data-nopen="${a.id}">neighborhood details</a></div>`:""}
+      ${v.researched_at?`<details class="vres"><summary>Before you go: pros, cons, complaints, what to ask</summary>${sec("Pros",v.pros)}${sec("Cons",v.cons)}${sec("Common complaints",v.complaints)}${sec("Check or ask",v.ask)}${v.sources?`<h5>Sources</h5><div class="nstat">${esc(v.sources).replace(/\n/g,"<br>")}</div>`:""}</details>`:`<div class="nstat">Research coming: Claude looks up new visits every 2 hours while the Mac is on.</div>`}
+      <div class="nlist">${notes.map(n=>`<div class="nitem${n.saved?"":" pending"}"><div class="nby">${esc(n.author||"")}${n.rating?" · "+"★".repeat(+n.rating):""} · ${n.saved_at?new Date(n.saved_at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"just now"} · ${n.saved?"saved to sheet":"waiting to save…"}</div>${esc(n.note)}</div>`).join("")}</div>
+      <form class="nform" data-v="${esc(v.id)}"><textarea placeholder="Your notes on this place…" required></textarea>
+        <div class="r"><input class="nauth" placeholder="Your name" value="${esc(ls.get(NAUTH,""))}" style="width:9em">
+        <select aria-label="Rating"><option value="">Rating</option>${[5,4,3,2,1].map(i=>`<option value="${i}">${"★".repeat(i)}</option>`).join("")}</select>
+        <button class="btn">Save note</button></div></form></div>`;
+  });
+  $("n-body").innerHTML=html;
+  document.querySelectorAll("#n-body .nform").forEach(f=>f.onsubmit=e=>{e.preventDefault();
+    const text=f.querySelector("textarea").value.trim(); if(!text)return;
+    const author=f.querySelector(".nauth").value.trim(); ls.set(NAUTH,author);
+    const o=ls.get(NOUT,[]); o.push({client_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),visit_id:f.dataset.v,author,rating:f.querySelector("select").value,note:text,created:new Date().toISOString()});
+    ls.set(NOUT,o); nRender(); nFlush();
+  });
+  document.querySelectorAll("[data-nopen]").forEach(el=>el.onclick=e=>{e.preventDefault();nClose();openArea(el.dataset.nopen)});
+  nStatus();
+}
+function nStatus(){const n=ls.get(NOUT,[]).length;const s=$("n-stat");s.className="nstat"+(n?" warn":"");s.textContent=n?`${n} note${n>1?"s":""} not saved yet: kept on this device, retrying…`:"All notes saved to the sheet."}
+async function nFlush(){
+  if(nBusy||!NOTES_API||!ls.get(NK,""))return; nBusy=true;
+  try{
+    for(const n of ls.get(NOUT,[])){
+      const d=await napi({a:"note",...n});
+      if(d.ok){ ls.set(NOUT,ls.get(NOUT,[]).filter(x=>x.client_id!==n.client_id)); (nData.notes=nData.notes||[]).push({...n,saved_at:new Date().toISOString()}) }
+      else if(/wrong|locked/.test(d.error||"")){ls.set(NK,"");nLogin("Please enter the password again. Your unsaved notes are kept.");break}
+      else break;
+    }
+  }catch(e){} finally{nBusy=false; if($("notes").classList.contains("on")&&nData&&ls.get(NK,""))nRender()}
+}
+setInterval(nFlush,20000); addEventListener("online",nFlush); nFlush();
+$("notes-btn").onclick=nOpen; $("n-close").onclick=nClose; $("n-refresh").onclick=()=>nLoad(true);
+$("n-lock").onclick=()=>{ls.set(NK,"");nData=null;nLogin("Locked on this device.")};
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("notes").classList.contains("on"))nClose()});
+if(location.hash==="#notes")nOpen();
 
 buildCrits();
 buildHeatChips();
