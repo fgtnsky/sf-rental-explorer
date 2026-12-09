@@ -733,7 +733,7 @@ function updateMap(rows){
 /* ---------- Notes Taking (private: data lives in the Google Sheet, behind the password) ---------- */
 const NOTES_API = "https://script.google.com/macros/s/AKfycbx6orMf9WGeRK9294egilIJIVPAKX-pwt9P_swPPyPy2oKXqcI5d_eHgkFbcrc6yat7nw/exec"; // Apps Script web app URL (…/exec). Not secret: every request needs the password key.
 const NK="notes-key", NOUT="notes-outbox", NAUTH="notes-author";
-let nData=null, nBusy=false;
+let nData=null, nBusy=false, nErr="";
 const ls={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function napi(body){
@@ -800,17 +800,18 @@ function nRender(){
   document.querySelectorAll("[data-nopen]").forEach(el=>el.onclick=e=>{e.preventDefault();nClose();openArea(el.dataset.nopen)});
   nStatus();
 }
-function nStatus(){const n=ls.get(NOUT,[]).length;const s=$("n-stat");s.className="nstat"+(n?" warn":"");s.textContent=n?`${n} note${n>1?"s":""} not saved yet: kept on this device, retrying…`:"All notes saved to the sheet."}
+function nStatus(){const n=ls.get(NOUT,[]).length;const s=$("n-stat");s.className="nstat"+(n?" warn":"");s.textContent=n?`${n} note${n>1?"s":""} not saved yet: kept on this device, retrying every 20 s…${nErr?" (last error: "+nErr+")":""}`:"All notes saved to the sheet."}
 async function nFlush(){
   if(nBusy||!NOTES_API||!ls.get(NK,""))return; nBusy=true;
   try{
     for(const n of ls.get(NOUT,[])){
       const d=await napi({a:"note",...n});
+      nErr=d.ok?"":(d.error||"unknown");
       if(d.ok){ ls.set(NOUT,ls.get(NOUT,[]).filter(x=>x.client_id!==n.client_id)); (nData.notes=nData.notes||[]).push({...n,saved_at:new Date().toISOString()}) }
       else if(/wrong|locked/.test(d.error||"")){ls.set(NK,"");nLogin("Please enter the password again. Your unsaved notes are kept.");break}
       else break;
     }
-  }catch(e){} finally{nBusy=false; if($("notes").classList.contains("on")&&nData&&ls.get(NK,""))nRender()}
+  }catch(e){nErr=navigator.onLine?"can't reach the sheet":"offline"} finally{nBusy=false; if($("notes").classList.contains("on")&&nData&&ls.get(NK,""))nRender()}
 }
 setInterval(nFlush,20000); addEventListener("online",nFlush); nFlush();
 $("notes-btn").onclick=nOpen; $("n-close").onclick=nClose; $("n-refresh").onclick=()=>nLoad(true);
