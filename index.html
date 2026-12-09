@@ -30,6 +30,8 @@
   .nday.today{color:var(--accent);font-weight:700}
   .vcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
   .vcard.gone{opacity:.55}
+  .vcard{scroll-margin-top:70px} .vcard.now{border:2px solid var(--accent);box-shadow:0 4px 18px rgba(194,65,12,.15)} .vcard.next{border:2px solid var(--line)}
+  .vbadge{background:var(--accent);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;align-self:center} .vbadge.nx{background:var(--ink)}
   .vtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap} .vtime{font-weight:700;min-width:62px} .vloc{font-weight:600;font-size:15px}
   .vmeta{font-size:13px;color:var(--muted);margin:3px 0}
   .vres{font-size:13px;margin:6px 0} .vres summary{cursor:pointer;font-weight:600}
@@ -735,6 +737,7 @@ const NOTES_API = "https://script.google.com/macros/s/AKfycbx6orMf9WGeRK9294egil
 const NK="notes-key", NOUT="notes-outbox", NAUTH="notes-author";
 let nData=null, nBusy=false, nErr="";
 const nOpenSet=new Set(); // research sections the user has unfolded
+let nJumped=false; // jump to the current appointment once per opening
 const ls={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function napi(body){
@@ -742,7 +745,7 @@ async function napi(body){
   if(!r.ok)throw new Error("HTTP "+r.status);
   return r.json();
 }
-function nOpen(){$("notes").classList.add("on");document.body.style.overflow="hidden";if(!ls.get(NK,"")){nLogin();return}const c=ls.get("notes-cache",null);if(c&&c.visits){nData=c;nRender()}nLoad()} // show the last copy at once, then refresh
+function nOpen(){nJumped=false;$("notes").classList.add("on");document.body.style.overflow="hidden";if(!ls.get(NK,"")){nLogin();return}const c=ls.get("notes-cache",null);if(c&&c.visits){nData=c;nRender()}nLoad()} // show the last copy at once, then refresh
 function nClose(){$("notes").classList.remove("on");document.body.style.overflow=""}
 function nLogin(msg){
   $("n-sheet").style.display="none";$("n-stat").textContent="";
@@ -771,6 +774,11 @@ function nRender(){
   const out=ls.get(NOUT,[]), vis=[...(nData.visits||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date))||nWhen(a.time)-nWhen(b.time));
   if(nData.sheet){$("n-sheet").href=nData.sheet;$("n-sheet").style.display=""}
   const today=new Date(), iso=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+  // which appointment is happening now (from its start time for up to 1 hour, or until the next one starts), else the next one
+  const nowH=today.getHours()+today.getMinutes()/60, todays=vis.filter(v=>String(v.date).slice(0,10)===iso&&v.status!=="not in doc"&&nWhen(v.time)<99);
+  let curId=null, nextId=null;
+  todays.forEach((v,i)=>{const st=nWhen(v.time), en=Math.min(st+1,i+1<todays.length?nWhen(todays[i+1].time):99); if(nowH>=st&&nowH<en)curId=v.id});
+  if(!curId){const up=vis.find(v=>v.status!=="not in doc"&&(String(v.date).slice(0,10)>iso||(String(v.date).slice(0,10)===iso&&nWhen(v.time)>nowH)));nextId=up&&up.id}
   let html="", day="";
   if(!vis.length)html=`<p class="nstat">No visits yet. Add tours under the "tours" heading in your Google Doc (a date line like 12/9, then a table with Time, Location and Note columns).</p>`;
   vis.forEach(v=>{
@@ -780,8 +788,8 @@ function nRender(){
     const notes=[...(nData.notes||[]).filter(n=>n.visit_id===v.id).map(n=>({...n,saved:true})),...out.filter(n=>n.visit_id===v.id&&!(nData.notes||[]).some(m=>m.client_id===n.client_id))];
     const facts=[v.type,v.beds&&v.baths?`${v.beds} bd / ${v.baths} ba`:"",v.price?"$"+String(v.price).replace(/^\$/,""):"",v.available?"available "+fmtD(v.available):""].filter(Boolean).map(esc).join(" · ");
     const sec=(t,s)=>bullets(s).length?`<h5>${t}</h5><ul>${bullets(s).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
-    html+=`<div class="vcard${v.status==="not in doc"?" gone":""}">
-      <div class="vtop"><span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span>${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
+    html+=`<div class="vcard${v.status==="not in doc"?" gone":""}${v.id===curId?" now":v.id===nextId?" next":""}" data-vid="${esc(v.id)}">
+      <div class="vtop">${v.id===curId?`<span class="vbadge">Now</span>`:v.id===nextId?`<span class="vbadge nx">Next</span>`:""}<span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span>${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
       <div class="vmeta">${[v.address&&v.address!==v.location?esc(v.address):"",facts,v.doc_note?"Doc: "+esc(v.doc_note):""].filter(Boolean).join(" · ")}</div>
       ${a?`<div class="vmeta">${esc(a.name)} · overall <b>${overall(a)}</b>/100 · <a href="#" data-nopen="${a.id}">neighborhood details</a></div>`:""}
       ${v.researched_at?`<details class="vres" data-v="${esc(v.id)}"${nOpenSet.has(v.id)?" open":""}><summary>Before you go: pros, cons, complaints, what to ask</summary>${sec("Pros",v.pros)}${sec("Cons",v.cons)}${sec("Common complaints",v.complaints)}${sec("Check or ask",v.ask)}${v.sources?`<h5>Sources</h5><div class="nstat">${esc(v.sources).replace(/\n/g,"<br>")}</div>`:""}</details>`:`<div class="nstat">Research coming: Claude looks up new visits every 2 hours while the Mac is on.</div>`}
@@ -802,6 +810,7 @@ function nRender(){
   document.querySelectorAll("#n-body .nform textarea").forEach(t=>t.oninput=()=>{const dr=ls.get("notes-drafts",{});const id=t.closest("form").dataset.v;t.value?dr[id]=t.value:delete dr[id];ls.set("notes-drafts",dr)});
   document.querySelectorAll("[data-nopen]").forEach(el=>el.onclick=e=>{e.preventDefault();nClose();openArea(el.dataset.nopen)});
   nStatus();
+  if(!nJumped&&(curId||nextId)){nJumped=true;const el=document.querySelector(`#n-body .vcard[data-vid="${CSS.escape(curId||nextId)}"]`);if(el)requestAnimationFrame(()=>el.scrollIntoView({block:"start",behavior:"smooth"}))}
 }
 function nStatus(){const n=ls.get(NOUT,[]).length;const s=$("n-stat");s.className="nstat"+(n?" warn":"");s.textContent=n?`${n} note${n>1?"s":""} not saved yet: kept on this device, retrying every 20 s…${nErr?" (last error: "+nErr+")":""}`:"All notes saved to the sheet."}
 async function nFlush(){
