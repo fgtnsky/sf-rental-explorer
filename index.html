@@ -734,6 +734,7 @@ function updateMap(rows){
 const NOTES_API = "https://script.google.com/macros/s/AKfycbx6orMf9WGeRK9294egilIJIVPAKX-pwt9P_swPPyPy2oKXqcI5d_eHgkFbcrc6yat7nw/exec"; // Apps Script web app URL (…/exec). Not secret: every request needs the password key.
 const NK="notes-key", NOUT="notes-outbox", NAUTH="notes-author";
 let nData=null, nBusy=false, nErr="";
+const nOpenSet=new Set(); // research sections the user has unfolded
 const ls={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function napi(body){
@@ -783,9 +784,9 @@ function nRender(){
       <div class="vtop"><span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span>${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
       <div class="vmeta">${[v.address&&v.address!==v.location?esc(v.address):"",facts,v.doc_note?"Doc: "+esc(v.doc_note):""].filter(Boolean).join(" · ")}</div>
       ${a?`<div class="vmeta">${esc(a.name)} · overall <b>${overall(a)}</b>/100 · <a href="#" data-nopen="${a.id}">neighborhood details</a></div>`:""}
-      ${v.researched_at?`<details class="vres"><summary>Before you go: pros, cons, complaints, what to ask</summary>${sec("Pros",v.pros)}${sec("Cons",v.cons)}${sec("Common complaints",v.complaints)}${sec("Check or ask",v.ask)}${v.sources?`<h5>Sources</h5><div class="nstat">${esc(v.sources).replace(/\n/g,"<br>")}</div>`:""}</details>`:`<div class="nstat">Research coming: Claude looks up new visits every 2 hours while the Mac is on.</div>`}
+      ${v.researched_at?`<details class="vres" data-v="${esc(v.id)}"${nOpenSet.has(v.id)?" open":""}><summary>Before you go: pros, cons, complaints, what to ask</summary>${sec("Pros",v.pros)}${sec("Cons",v.cons)}${sec("Common complaints",v.complaints)}${sec("Check or ask",v.ask)}${v.sources?`<h5>Sources</h5><div class="nstat">${esc(v.sources).replace(/\n/g,"<br>")}</div>`:""}</details>`:`<div class="nstat">Research coming: Claude looks up new visits every 2 hours while the Mac is on.</div>`}
       <div class="nlist">${notes.map(n=>`<div class="nitem${n.saved?"":" pending"}"><div class="nby">${esc(n.author||"")}${n.rating?" · "+"★".repeat(+n.rating):""} · ${n.saved_at?new Date(n.saved_at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"just now"} · ${n.saved?"saved to sheet":"waiting to save…"}</div>${esc(n.note)}</div>`).join("")}</div>
-      <form class="nform" data-v="${esc(v.id)}"><textarea placeholder="Your notes on this place…" required></textarea>
+      <form class="nform" data-v="${esc(v.id)}"><textarea placeholder="Your notes on this place…" required>${esc((ls.get("notes-drafts",{}))[v.id]||"")}</textarea>
         <div class="r"><input class="nauth" placeholder="Your name" value="${esc(ls.get(NAUTH,""))}" style="width:9em">
         <select aria-label="Rating"><option value="">Rating</option>${[5,4,3,2,1].map(i=>`<option value="${i}">${"★".repeat(i)}</option>`).join("")}</select>
         <button class="btn">Save note</button></div></form></div>`;
@@ -795,23 +796,25 @@ function nRender(){
     const text=f.querySelector("textarea").value.trim(); if(!text)return;
     const author=f.querySelector(".nauth").value.trim(); ls.set(NAUTH,author);
     const o=ls.get(NOUT,[]); o.push({client_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),visit_id:f.dataset.v,author,rating:f.querySelector("select").value,note:text,created:new Date().toISOString()});
-    ls.set(NOUT,o); nRender(); nFlush();
+    ls.set(NOUT,o); const dr=ls.get("notes-drafts",{}); delete dr[f.dataset.v]; ls.set("notes-drafts",dr); nRender(); nFlush();
   });
+  document.querySelectorAll("#n-body details.vres").forEach(d=>d.ontoggle=()=>{d.open?nOpenSet.add(d.dataset.v):nOpenSet.delete(d.dataset.v)});
+  document.querySelectorAll("#n-body .nform textarea").forEach(t=>t.oninput=()=>{const dr=ls.get("notes-drafts",{});const id=t.closest("form").dataset.v;t.value?dr[id]=t.value:delete dr[id];ls.set("notes-drafts",dr)});
   document.querySelectorAll("[data-nopen]").forEach(el=>el.onclick=e=>{e.preventDefault();nClose();openArea(el.dataset.nopen)});
   nStatus();
 }
 function nStatus(){const n=ls.get(NOUT,[]).length;const s=$("n-stat");s.className="nstat"+(n?" warn":"");s.textContent=n?`${n} note${n>1?"s":""} not saved yet: kept on this device, retrying every 20 s…${nErr?" (last error: "+nErr+")":""}`:"All notes saved to the sheet."}
 async function nFlush(){
-  if(nBusy||!NOTES_API||!ls.get(NK,""))return; nBusy=true;
+  if(nBusy||!NOTES_API||!ls.get(NK,""))return; if(!ls.get(NOUT,[]).length){if($("notes").classList.contains("on")&&nData)nStatus();return} nBusy=true; let sent=false;
   try{
     for(const n of ls.get(NOUT,[])){
       const d=await napi({a:"note",...n});
       nErr=d.ok?"":(d.error||"unknown");
-      if(d.ok){ ls.set(NOUT,ls.get(NOUT,[]).filter(x=>x.client_id!==n.client_id)); (nData.notes=nData.notes||[]).push({...n,saved_at:new Date().toISOString()}) }
+      if(d.ok){ sent=true; ls.set(NOUT,ls.get(NOUT,[]).filter(x=>x.client_id!==n.client_id)); (nData.notes=nData.notes||[]).push({...n,saved_at:new Date().toISOString()}) }
       else if(/wrong|locked/.test(d.error||"")){ls.set(NK,"");nLogin("Please enter the password again. Your unsaved notes are kept.");break}
       else break;
     }
-  }catch(e){nErr=navigator.onLine?"can't reach the sheet":"offline"} finally{nBusy=false; if($("notes").classList.contains("on")&&nData&&ls.get(NK,""))nRender()}
+  }catch(e){nErr=navigator.onLine?"can't reach the sheet":"offline"} finally{nBusy=false; if($("notes").classList.contains("on")&&nData&&ls.get(NK,""))sent?nRender():nStatus()}
 }
 setInterval(nFlush,20000); addEventListener("online",nFlush); nFlush();
 $("notes-btn").onclick=nOpen; $("n-close").onclick=nClose; $("n-refresh").onclick=()=>nLoad(true);
