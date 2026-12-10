@@ -17,8 +17,17 @@
   header p{margin:4px 0 0;color:var(--muted)}
   .hrow{display:flex;justify-content:space-between;align-items:center;gap:12px}
   #notes-btn{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
-  #notes{position:fixed;inset:0;z-index:4000;background:var(--bg);overflow-y:auto;display:none}
-  #notes.on{display:block}
+  #notes,#want{position:fixed;inset:0;z-index:4000;background:var(--bg);overflow-y:auto;display:none}
+  #notes.on,#want.on{display:block}
+  .hbtns{display:flex;gap:8px}
+  #w-add{display:flex;gap:8px;align-items:flex-start;margin:12px 0 4px} #w-add textarea{flex:1;min-height:44px;font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;resize:vertical}
+  #w-map{height:320px;border:1px solid var(--line);border-radius:10px;margin:10px 0;isolation:isolate}
+  .wreg{margin:20px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)} .wreg b{color:var(--ink)}
+  .wcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;scroll-margin-top:70px}
+  .wcard.hl{border:2px solid var(--accent)} .wcard.pend{border-style:dashed}
+  .wfacts{font-size:13px;margin:4px 0} .wcom{font-size:13px;margin:6px 0} .wcom ul{margin:2px 0;padding-left:18px}
+  .wbtns{display:flex;gap:6px;margin-top:6px} .wsec{margin:22px 0 6px} .wsec>summary{cursor:pointer;font-weight:600}
+  .wpop{font-size:12px;line-height:1.45;max-width:230px} .wpop b{font-size:13px}
   .nw{max-width:860px;margin:0 auto;padding:16px 18px 60px}
   .nhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2;border-bottom:1px solid var(--line)}
   .nhead h2{margin:0;font-size:20px}
@@ -152,7 +161,7 @@
 </head>
 <body>
 <header>
-  <div class="hrow"><h1>SF Rental Explorer</h1><button class="btn" id="notes-btn">Notes Taking</button></div>
+  <div class="hrow"><h1>SF Rental Explorer</h1><div class="hbtns"><button class="btn" id="want-btn">Want to see</button><button class="btn" id="notes-btn">Notes Taking</button></div></div>
   <p>Comparing 63 SF neighborhoods for a commute to <b id="office-name">1515 3rd St (Mission Bay)</b>. Hover over any score or map area for details. Click a row or area to open its write-up.</p>
 </header>
 
@@ -227,6 +236,11 @@
     <button class="btn sm" id="n-refresh">Refresh</button><a class="btn sm" id="n-sheet" target="_blank" rel="noopener" style="display:none;text-decoration:none">Sheet ↗</a>
     <button class="btn sm" id="n-lock">Lock</button><button class="btn sm" id="n-close">Close</button></div></div>
   <div id="n-body"></div>
+</div></div>
+<div id="want" role="dialog" aria-label="Want to see"><div class="nw">
+  <div class="nhead"><h2>Want to see</h2><div class="nact"><span class="nstat" id="w-stat"></span>
+    <button class="btn sm" id="w-refresh">Refresh</button><button class="btn sm" id="w-lock">Lock</button><button class="btn sm" id="w-close">Close</button></div></div>
+  <div id="w-body"></div>
 </div></div>
 <div id="tip"></div>
 <script src="vendor/leaflet.js"></script>
@@ -841,6 +855,134 @@ $("notes-btn").onclick=nOpen; $("n-close").onclick=nClose; $("n-refresh").onclic
 $("n-lock").onclick=()=>{ls.set(NK,"");nData=null;nLogin("Locked on this device.")};
 addEventListener("keydown",e=>{if(e.key==="Escape"&&$("notes").classList.contains("on"))nClose()});
 if(location.hash==="#notes")nOpen();
+
+/* ---------- Want to see (private: same password and Google Sheet as Notes) ---------- */
+const WOUT="want-outbox";
+let wData=null, wBusy=false, wErr="", wMap=null, wLayer=null;
+const wOpenSec=new Set();
+function wOpen(){$("want").classList.add("on");document.body.style.overflow="hidden";if(!ls.get(NK,"")){wLogin();return}wShell();const c=ls.get("want-cache",null);if(c&&c.want){wData=c;wRender()}wLoad()}
+function wClose(){$("want").classList.remove("on");document.body.style.overflow=""}
+function wLogin(msg){
+  wMap=null;$("w-stat").textContent="";
+  $("w-body").innerHTML=`<form class="nlogin" id="w-form"><p>Enter the password to open your want-to-see list.</p>
+    <input type="password" inputmode="numeric" autocomplete="current-password" id="w-pw" aria-label="Password">
+    <button class="btn" style="width:100%">Unlock</button><p class="nstat warn">${esc(msg||"")}</p></form>`;
+  $("w-pw").focus();
+  $("w-form").onsubmit=async e=>{e.preventDefault();ls.set(NK,await sha256("sfre:"+$("w-pw").value));wShell();wLoad()};
+}
+function wShell(){ // text box, map and list; built once per unlock so the map and a half-typed draft survive refreshes
+  if($("w-add"))return;
+  $("w-body").innerHTML=`<form id="w-add"><textarea id="w-in" placeholder="Paste Zillow, Redfin, Apartments.com or building-site links, or addresses. One per line."></textarea><button class="btn">Add</button></form>
+    <div class="nstat" id="w-msg">Saved to your sheet right away. Claude fills in price, availability, beds/baths, size, W/D, parking, Google drive time to OpenAI and comments (every 2 hours while the Mac is on).</div>
+    <div id="w-map"></div><div id="w-list"></div>`;
+  $("w-in").value=ls.get("want-draft","");
+  $("w-in").oninput=()=>ls.set("want-draft",$("w-in").value);
+  $("w-add").onsubmit=e=>{e.preventDefault();wAdd()};
+  wMap=L.map("w-map",{scrollWheelZoom:false,zoomSnap:0.25}).fitBounds([[37.706,-122.514],[37.832,-122.357]]);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19}).addTo(wMap);
+  L.marker([OFFICE.lat,OFFICE.lng],{icon:L.divIcon({className:"",html:'<span style="font-size:20px">★</span>',iconSize:[20,20],iconAnchor:[10,12]})}).bindTooltip("OpenAI").addTo(wMap);
+  wLayer=L.layerGroup().addTo(wMap); wFitted=false;
+  requestAnimationFrame(()=>wMap.invalidateSize());
+}
+let wFitted=false;
+async function wLoad(){
+  const st=$("w-stat"); st.className="nstat"; st.textContent=wData?"Updating from the sheet…":"Loading…";
+  try{
+    const d=await napi({a:"want_list"});
+    if(d.error){ if(/wrong|not set|locked/.test(d.error)){ls.set(NK,"");wLogin(d.error==="locked"?"Too many wrong tries. Locked for an hour.":d.error==="wrong password"?"Wrong password.":d.error)} else if(d.error==="unknown action"){st.className="nstat warn";st.textContent="The Apps Script needs updating for this page (see Claude's instructions)."} else st.textContent="Error: "+d.error; return }
+    wData=d; ls.set("want-cache",d); wRender(); wFlush();
+  }catch(e){ wData=wData||ls.get("want-cache",{want:[]}); wRender(); st.className="nstat warn"; st.textContent="Offline: showing the last copy. Changes are kept on this device and sent when you're back online." }
+}
+function wItems(){ // the sheet's rows, plus anything still waiting in this device's outbox
+  const o=ls.get(WOUT,[]), rows=((wData&&wData.want)||[]).map(x=>({...x}));
+  o.filter(x=>x.a==="want_add"&&!rows.some(r=>String(r.client_id)===x.client_id)).forEach(x=>rows.push({...x,id:"w"+x.client_id,status:"active",pending:true}));
+  o.filter(x=>x.a==="want_status").forEach(x=>{const r=rows.find(r=>r.id===x.id);if(r){r.status=x.status;r.pending=true}});
+  return rows;
+}
+const wNum=v=>{const n=parseFloat(String(v??"").replace(/^'/,""));return isFinite(n)?n:null};
+function wFacts(x){
+  const lat=wNum(x.lat), lng=wNum(x.lng), dm=wNum(x.drive_mi);
+  let drive="";
+  if(dm!=null)drive=`${dm} mi · ${esc(String(x.drive_min||"").replace(/^'/,""))}${/min/.test(x.drive_min)?"":" min"} drive to OpenAI`;
+  else if(lat!=null){const mi=miles(lat,lng,OFFICE.lat,OFFICE.lng)*1.3,[a,b]=driveEst(mi);drive=`~${r1(mi)} mi · ~${a}–${b} min drive to OpenAI (estimate)`}
+  const bb=x.beds||x.baths?`${x.beds||"?"} bd / ${x.baths||"?"} ba`:"";
+  const yn=(v,t)=>v===""||v==null?"":/^(y|yes|true|in-unit|in unit)/i.test(v)?`✓ ${t}`:/^(n|no|false)/i.test(v)?`✗ no ${t}`:`${t}: ${v}`;
+  return [x.price?"$"+String(x.price).replace(/^\$/,""):"",bb,x.sqft?`${x.sqft} sq ft`:"",x.available?`available ${fmtD(x.available)}`:"",yn(x.wd,"W/D"),yn(x.parking,"parking"),drive].filter(Boolean).map(t=>t.startsWith("~")||/drive to/.test(t)?t:esc(t)).join(" · ");
+}
+const wName=x=>x.name||x.address||String(x.input||"").replace(/^https?:\/\/(www\.)?/,"").slice(0,60);
+const wLink=x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(wName(x))} ↗</a>`:esc(wName(x));
+const wMapUrl=x=>{const lat=wNum(x.lat),lng=wNum(x.lng);return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.address?(x.name&&x.name!==x.address?x.name+", ":"")+x.address+(/san francisco/i.test(x.address)?"":", San Francisco, CA"):lat!=null?lat+","+lng:wName(x))};
+function wCard(x){
+  const btn=(st,t)=>`<button class="btn sm" data-ws="${st}" data-wid="${esc(x.id)}">${t}</button>`;
+  const btns=x.status==="active"?btn("backlog","Backlog")+btn("deleted","Delete"):x.status==="backlog"?btn("active","Move back")+btn("deleted","Delete"):btn("active","Restore");
+  const com=bullets(x.comments);
+  return `<div class="wcard${x.pending?" pend":""}" id="wc-${esc(x.id)}">
+    <div class="vtop"><span class="vloc">${wLink(x)}</span><a class="vmap" href="${esc(wMapUrl(x))}" target="_blank" rel="noopener">Google Maps ↗</a>${x.type?`<span class="nstat">${esc(x.type)}</span>`:""}</div>
+    ${x.address&&x.address!==wName(x)?`<div class="vmeta">${esc(x.address)}</div>`:""}
+    <div class="wfacts">${wFacts(x)}</div>
+    ${com.length?`<div class="wcom"><b>Claude's take</b><ul>${com.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`:`<div class="nstat">${x.filled_at?"":"Details coming: Claude fills these in every 2 hours while the Mac is on."}</div>`}
+    <div class="wbtns">${btns}${x.pending?`<span class="nstat">saving…</span>`:""}</div></div>`;
+}
+function wRender(){
+  if(!$("w-list"))return;
+  const all=wItems(), act=all.filter(x=>x.status==="active"), back=all.filter(x=>x.status==="backlog"), del=all.filter(x=>x.status==="deleted");
+  const groups={}; act.forEach(x=>{(groups[x.neighborhood||""]=groups[x.neighborhood||""]||[]).push(x)});
+  const keys=Object.keys(groups).sort((a,b)=>{const A=AREAS.find(z=>z.id===a),B=AREAS.find(z=>z.id===b);return !A?1:!B?-1:overall(B)-overall(A)});
+  let html=act.length?"":`<p class="nstat">Nothing here yet. Paste a link above.</p>`;
+  keys.forEach(k=>{const a=AREAS.find(z=>z.id===k);
+    html+=`<div class="wreg">${a?`<b>${esc(a.name)}</b> · overall ${overall(a)}/100 · ${groups[k].length}`:`<b>Not located yet</b> · ${groups[k].length}`}</div>`+groups[k].map(wCard).join("")});
+  const sec=(id,t,L,note)=>L.length?`<details class="wsec" data-sec="${id}"${wOpenSec.has(id)?" open":""}><summary>${t} (${L.length})</summary>${note?`<div class="nstat">${note}</div>`:""}${L.map(wCard).join("")}</details>`:"";
+  html+=sec("back","Backlog",back,"")+sec("del","Deleted",del,"Kept in the sheet. Restore anytime.");
+  $("w-list").innerHTML=html;
+  $("w-list").querySelectorAll("[data-ws]").forEach(b=>b.onclick=()=>wQueue({a:"want_status",id:b.dataset.wid,status:b.dataset.ws}));
+  $("w-list").querySelectorAll("details.wsec").forEach(d=>d.ontoggle=()=>{d.open?wOpenSec.add(d.dataset.sec):wOpenSec.delete(d.dataset.sec)});
+  // map: active in orange, backlog in gray
+  wLayer.clearLayers(); const pts=[];
+  [...back,...act].forEach(x=>{const lat=wNum(x.lat),lng=wNum(x.lng);if(lat==null)return;pts.push([lat,lng]);
+    L.circleMarker([lat,lng],{radius:8,weight:2,color:"#fff",fillColor:x.status==="active"?"#c2410c":"#8a8a8a",fillOpacity:.95}).addTo(wLayer)
+      .bindPopup(`<div class="wpop"><b>${wLink(x)}</b><br>${x.address&&x.address!==wName(x)?esc(x.address)+"<br>":""}${wFacts(x)}<br><a href="${esc(wMapUrl(x))}" target="_blank" rel="noopener">Google Maps ↗</a> · <a href="#" data-wgo="${esc(x.id)}">show in list</a></div>`)});
+  if(pts.length&&!wFitted){wFitted=true;wMap.fitBounds(L.latLngBounds(pts).extend([OFFICE.lat,OFFICE.lng]).pad(.25),{maxZoom:15})}
+  wStatus();
+}
+function wStatus(){const n=ls.get(WOUT,[]).length,s=$("w-stat");s.className="nstat"+(n?" warn":"");s.textContent=n?`${n} change${n>1?"s":""} not saved yet: kept on this device, retrying every 20 s…${wErr?" (last error: "+wErr+")":""}`:"All saved to the sheet."}
+function wQueue(op){const o=ls.get(WOUT,[]);o.push({...op,client_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),created:new Date().toISOString()});ls.set(WOUT,o);wRender();wFlush()}
+async function wAdd(){
+  const lines=$("w-in").value.split(/\n+/).map(s=>s.trim()).filter(Boolean); if(!lines.length)return;
+  const msg=$("w-msg"), have=wItems().filter(x=>x.status!=="deleted"), skipped=[];
+  for(const [i,line] of lines.entries()){
+    const url=/^https?:\/\//i.test(line)?line:"";
+    if(have.some(x=>(url&&x.url===url)||String(x.input).trim()===line)){skipped.push(line);continue}
+    msg.textContent=`Locating ${i+1} of ${lines.length}…`;
+    const op={a:"want_add",input:line,url};
+    try{ const p=parseLine(line);
+      if(p.lat!=null){op.lat=p.lat;op.lng=p.lng}
+      else if(p.q){const g=await Promise.race([geocode(p.q),new Promise(r=>setTimeout(()=>r(null),8000))]);if(g){op.lat=g.lat;op.lng=g.lng;op.address=p.q.replace(/,?\s*San Francisco,?\s*(CA)?\s*(\d{5})?$/i,"").trim()}}
+      if(op.lat!=null){const hit=locate(op.lat,op.lng);if(hit)op.neighborhood=hit.a.id}
+    }catch(e){} // offline or no address in the link: Claude locates it later
+    wQueue(op);
+  }
+  $("w-in").value=""; ls.set("want-draft","");
+  msg.textContent=skipped.length?`Already on your list: ${skipped.length}. `+"Claude fills in the details every 2 hours while the Mac is on.":"Added. Claude fills in the details every 2 hours while the Mac is on.";
+}
+async function wFlush(){
+  if(wBusy||!NOTES_API||!ls.get(NK,""))return; if(!ls.get(WOUT,[]).length){if($("want").classList.contains("on")&&$("w-list"))wStatus();return} wBusy=true;
+  try{
+    for(const op of ls.get(WOUT,[])){
+      const d=await napi(op);
+      wErr=d.ok?"":(d.error||"unknown");
+      if(d.ok||d.error==="no such item"){ ls.set(WOUT,ls.get(WOUT,[]).filter(x=>x.client_id!==op.client_id));
+        if(d.ok&&wData){wData.want=wData.want||[]; if(op.a==="want_add")wData.want.push({...op,id:d.id,status:"active",added_at:new Date().toISOString()}); else {const r=wData.want.find(r=>r.id===op.id);if(r)r.status=op.status}; ls.set("want-cache",wData)} }
+      else if(/wrong|locked/.test(d.error||"")){ls.set(NK,"");wLogin("Please enter the password again. Your unsaved changes are kept.");break}
+      else break;
+    }
+  }catch(e){wErr=navigator.onLine?"can't reach the sheet":"offline"} finally{wBusy=false; if($("want").classList.contains("on")&&$("w-list"))wRender()}
+}
+setInterval(wFlush,20000); addEventListener("online",wFlush); wFlush();
+$("want-btn").onclick=wOpen; $("w-close").onclick=wClose; $("w-refresh").onclick=()=>wLoad();
+$("w-lock").onclick=()=>{ls.set(NK,"");wData=null;wLogin("Locked on this device.")};
+document.addEventListener("click",e=>{const a=e.target.closest("[data-wgo]");if(!a)return;e.preventDefault();const c=$("wc-"+a.dataset.wgo);if(c){c.closest("details")&&(c.closest("details").open=true);c.scrollIntoView({block:"start",behavior:"smooth"});c.classList.add("hl");setTimeout(()=>c.classList.remove("hl"),2500)}});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("want").classList.contains("on"))wClose()});
+if(location.hash==="#want")wOpen();
 
 buildCrits();
 buildHeatChips();
