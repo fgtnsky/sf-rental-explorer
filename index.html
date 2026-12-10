@@ -873,7 +873,7 @@ function wLogin(msg){
 function wShell(){ // text box, map and list; built once per unlock so the map and a half-typed draft survive refreshes
   if($("w-add"))return;
   $("w-body").innerHTML=`<form id="w-add"><textarea id="w-in" placeholder="Paste Zillow, Redfin, Apartments.com or building-site links, or addresses. One per line."></textarea><button class="btn">Add</button></form>
-    <div class="nstat" id="w-msg">Saved to your sheet right away. Claude fills in price, availability, beds/baths, size, W/D, parking, Google drive time to OpenAI and comments (every 2 hours while the Mac is on).</div>
+    <div class="nstat" id="w-msg">Saved to your sheet right away. Claude fills in price, availability, beds/baths, size, W/D, parking, other listing links, Google drive time to OpenAI and comments.</div>
     <div id="w-map"></div><div id="w-list"></div>`;
   $("w-in").value=ls.get("want-draft","");
   $("w-in").oninput=()=>ls.set("want-draft",$("w-in").value);
@@ -911,6 +911,10 @@ function wFacts(x){
 }
 const wName=x=>x.name||x.address||String(x.input||"").replace(/^https?:\/\/(www\.)?/,"").slice(0,60);
 const wLink=x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(wName(x))} ↗</a>`:esc(wName(x));
+// other listings of the same place, found by Claude: one per line, "Label | url" or just the url
+const wHost=u=>{try{const h=new URL(u).hostname.replace(/^www\./,"");return ({"zillow.com":"Zillow","redfin.com":"Redfin","apartments.com":"Apartments.com","zumper.com":"Zumper","trulia.com":"Trulia","hotpads.com":"HotPads","compass.com":"Compass","realtor.com":"Realtor.com","rent.com":"Rent.com","craigslist.org":"Craigslist"})[h.split(".").slice(-2).join(".")]||h}catch{return "Link"}};
+const wLinks=x=>String(x.links||"").split(/\n+/).map(l=>l.replace(/^'/,"").trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)\s*\|\s*(https?:\/\/\S+)$/)||[null,"",l];return /^https?:\/\//.test(m[2])?{t:m[1]||wHost(m[2]),u:m[2]}:null}).filter(y=>y&&y.u!==x.url);
+const wLinksHtml=x=>{const L=wLinks(x);return L.length?`Also on: ${L.map(y=>`<a href="${esc(y.u)}" target="_blank" rel="noopener">${esc(y.t)} ↗</a>`).join(" · ")}`:""};
 const wMapUrl=x=>{const lat=wNum(x.lat),lng=wNum(x.lng);return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(x.address?(x.name&&x.name!==x.address?x.name+", ":"")+x.address+(/san francisco/i.test(x.address)?"":", San Francisco, CA"):lat!=null?lat+","+lng:wName(x))};
 function wCard(x){
   const btn=(st,t)=>`<button class="btn sm" data-ws="${st}" data-wid="${esc(x.id)}">${t}</button>`;
@@ -920,7 +924,8 @@ function wCard(x){
     <div class="vtop"><span class="vloc">${wLink(x)}</span><a class="vmap" href="${esc(wMapUrl(x))}" target="_blank" rel="noopener">Google Maps ↗</a>${x.type?`<span class="nstat">${esc(x.type)}</span>`:""}</div>
     ${x.address&&x.address!==wName(x)?`<div class="vmeta">${esc(x.address)}</div>`:""}
     <div class="wfacts">${wFacts(x)}</div>
-    ${com.length?`<div class="wcom"><b>Claude's take</b><ul>${com.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`:`<div class="nstat">${x.filled_at?"":"Details coming: Claude fills these in every 2 hours while the Mac is on."}</div>`}
+    ${wLinks(x).length?`<div class="vmeta">${wLinksHtml(x)}</div>`:""}
+    ${com.length?`<div class="wcom"><b>Claude's take</b><ul>${com.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`:`<div class="nstat">${x.filled_at?"":"Details coming: Claude checks for new links every 2 hours (8am–10pm) while the Mac is on. For sooner, ask Claude in chat."}</div>`}
     <div class="wbtns">${btns}${x.pending?`<span class="nstat">saving…</span>`:""}</div></div>`;
 }
 function wRender(){
@@ -940,7 +945,7 @@ function wRender(){
   wLayer.clearLayers(); const pts=[];
   [...back,...act].forEach(x=>{const lat=wNum(x.lat),lng=wNum(x.lng);if(lat==null)return;pts.push([lat,lng]);
     L.circleMarker([lat,lng],{radius:8,weight:2,color:"#fff",fillColor:x.status==="active"?"#c2410c":"#8a8a8a",fillOpacity:.95}).addTo(wLayer)
-      .bindPopup(`<div class="wpop"><b>${wLink(x)}</b><br>${x.address&&x.address!==wName(x)?esc(x.address)+"<br>":""}${wFacts(x)}<br><a href="${esc(wMapUrl(x))}" target="_blank" rel="noopener">Google Maps ↗</a> · <a href="#" data-wgo="${esc(x.id)}">show in list</a></div>`)});
+      .bindPopup(`<div class="wpop"><b>${wLink(x)}</b><br>${x.address&&x.address!==wName(x)?esc(x.address)+"<br>":""}${wFacts(x)}<br>${wLinks(x).length?wLinksHtml(x)+"<br>":""}<a href="${esc(wMapUrl(x))}" target="_blank" rel="noopener">Google Maps ↗</a> · <a href="#" data-wgo="${esc(x.id)}">show in list</a></div>`)});
   if(pts.length&&!wFitted){wFitted=true;wMap.fitBounds(L.latLngBounds(pts).extend([OFFICE.lat,OFFICE.lng]).pad(.25),{maxZoom:15})}
   wStatus();
 }
@@ -962,7 +967,7 @@ async function wAdd(){
     wQueue(op);
   }
   $("w-in").value=""; ls.set("want-draft","");
-  msg.textContent=skipped.length?`Already on your list: ${skipped.length}. `+"Claude fills in the details every 2 hours while the Mac is on.":"Added. Claude fills in the details every 2 hours while the Mac is on.";
+  msg.textContent=skipped.length?`Already on your list: ${skipped.length}.`:"Added. Claude fills in the details at its next check (every 2 hours, 8am–10pm, while the Mac is on).";
 }
 async function wFlush(){
   if(wBusy||!NOTES_API||!ls.get(NK,""))return; if(!ls.get(WOUT,[]).length){if($("want").classList.contains("on")&&$("w-list"))wStatus();return} wBusy=true;
