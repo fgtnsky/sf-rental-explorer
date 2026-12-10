@@ -890,7 +890,8 @@ async function wLoad(){
   try{
     const d=await napi({a:"want_list"});
     if(d.error){ if(/wrong|not set|locked/.test(d.error)){ls.set(NK,"");wLogin(d.error==="locked"?"Too many wrong tries. Locked for an hour.":d.error==="wrong password"?"Wrong password.":d.error)} else if(d.error==="unknown action"){st.className="nstat warn";st.textContent="The Apps Script needs updating for this page (see Claude's instructions)."} else st.textContent="Error: "+d.error; return }
-    wData=d; ls.set("want-cache",d); wRender(); wFlush();
+    wData={...d,notes:(wData&&wData.notes)||[]}; ls.set("want-cache",wData); wRender(); wFlush();
+    napi({a:"list"}).then(n=>{if(n.ok&&wData){wData.notes=(n.notes||[]).filter(x=>String(x.visit_id).startsWith("w"));ls.set("want-cache",wData);if(!document.activeElement?.closest(".wform"))wRender()}}).catch(()=>{});
   }catch(e){ wData=wData||ls.get("want-cache",{want:[]}); wRender(); st.className="nstat warn"; st.textContent="Offline: showing the last copy. Changes are kept on this device and sent when you're back online." }
 }
 function wItems(){ // the sheet's rows, plus anything still waiting in this device's outbox
@@ -926,7 +927,16 @@ function wCard(x){
     <div class="wfacts">${wFacts(x)}</div>
     ${wLinks(x).length?`<div class="vmeta">${wLinksHtml(x)}</div>`:""}
     ${com.length?`<div class="wcom"><b>Claude's take</b><ul>${com.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>`:`<div class="nstat">${x.filled_at?"":"Details coming: Claude checks for new links every 2 hours (8am–10pm) while the Mac is on. For sooner, ask Claude in chat."}</div>`}
+    ${wComments(x)}
     <div class="wbtns">${btns}${x.pending?`<span class="nstat">saving…</span>`:""}</div></div>`;
+}
+function wComments(x){ // your own comments: saved like visit notes (Notes tab of the sheet), keyed by this item's id
+  const saved=((wData&&wData.notes)||[]).filter(n=>n.visit_id===x.id).map(n=>({...n,saved:true}));
+  const waiting=ls.get(WOUT,[]).filter(o=>o.a==="note"&&o.visit_id===x.id&&!saved.some(n=>n.client_id===o.client_id));
+  const all=[...saved,...waiting];
+  return `<div class="nlist">${all.map(n=>`<div class="nitem${n.saved?"":" pending"}"><div class="nby">${esc(n.author||"")} · ${n.saved_at?new Date(n.saved_at).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"just now"} · ${n.saved?"saved":"waiting to save…"}</div>${esc(n.note)}</div>`).join("")}</div>
+    <form class="nform wform" data-wid="${esc(x.id)}" data-loc="${esc(wName(x))}"><textarea placeholder="Your comments on this place…" required>${esc(ls.get("want-drafts",{})[x.id]||"")}</textarea>
+      <div class="r"><input class="nauth" placeholder="Your name" value="${esc(ls.get(NAUTH,""))}" style="width:9em"><button class="btn sm">Save comment</button></div></form>`;
 }
 function wRender(){
   if(!$("w-list"))return;
@@ -940,6 +950,13 @@ function wRender(){
   html+=sec("back","Backlog",back,"")+sec("del","Deleted",del,"Kept in the sheet. Restore anytime.");
   $("w-list").innerHTML=html;
   $("w-list").querySelectorAll("[data-ws]").forEach(b=>b.onclick=()=>wQueue({a:"want_status",id:b.dataset.wid,status:b.dataset.ws}));
+  $("w-list").querySelectorAll(".wform").forEach(f=>{
+    const t=f.querySelector("textarea");
+    t.oninput=()=>{const dr=ls.get("want-drafts",{});t.value?dr[f.dataset.wid]=t.value:delete dr[f.dataset.wid];ls.set("want-drafts",dr)};
+    f.onsubmit=e=>{e.preventDefault();const note=t.value.trim();if(!note)return;const author=f.querySelector(".nauth").value.trim();ls.set(NAUTH,author);
+      const dr=ls.get("want-drafts",{});delete dr[f.dataset.wid];ls.set("want-drafts",dr);
+      wQueue({a:"note",visit_id:f.dataset.wid,location:f.dataset.loc,author,note})};
+  });
   $("w-list").querySelectorAll("details.wsec").forEach(d=>d.ontoggle=()=>{d.open?wOpenSec.add(d.dataset.sec):wOpenSec.delete(d.dataset.sec)});
   // map: active in orange, backlog in gray
   wLayer.clearLayers(); const pts=[];
@@ -970,17 +987,19 @@ async function wAdd(){
   msg.textContent=skipped.length?`Already on your list: ${skipped.length}.`:"Added. Claude fills in the details at its next check (every 2 hours, 8am–10pm, while the Mac is on).";
 }
 async function wFlush(){
-  if(wBusy||!NOTES_API||!ls.get(NK,""))return; if(!ls.get(WOUT,[]).length){if($("want").classList.contains("on")&&$("w-list"))wStatus();return} wBusy=true;
+  if(wBusy||!NOTES_API||!ls.get(NK,""))return; if(!ls.get(WOUT,[]).length){if($("want").classList.contains("on")&&$("w-list"))wStatus();return} wBusy=true; let wSent=false;
   try{
     for(const op of ls.get(WOUT,[])){
       const d=await napi(op);
       wErr=d.ok?"":(d.error||"unknown");
       if(d.ok||d.error==="no such item"){ ls.set(WOUT,ls.get(WOUT,[]).filter(x=>x.client_id!==op.client_id));
-        if(d.ok&&wData){wData.want=wData.want||[]; if(op.a==="want_add")wData.want.push({...op,id:d.id,status:"active",added_at:new Date().toISOString()}); else {const r=wData.want.find(r=>r.id===op.id);if(r)r.status=op.status}; ls.set("want-cache",wData)} }
+        if(d.ok)wSent=true;
+        if(d.ok&&wData&&op.a==="note"){(wData.notes=wData.notes||[]).push({...op,saved_at:new Date().toISOString()});ls.set("want-cache",wData)}
+        else if(d.ok&&wData){wData.want=wData.want||[]; if(op.a==="want_add")wData.want.push({...op,id:d.id,status:"active",added_at:new Date().toISOString()}); else {const r=wData.want.find(r=>r.id===op.id);if(r)r.status=op.status}; ls.set("want-cache",wData)} }
       else if(/wrong|locked/.test(d.error||"")){ls.set(NK,"");wLogin("Please enter the password again. Your unsaved changes are kept.");break}
       else break;
     }
-  }catch(e){wErr=navigator.onLine?"can't reach the sheet":"offline"} finally{wBusy=false; if($("want").classList.contains("on")&&$("w-list"))wRender()}
+  }catch(e){wErr=navigator.onLine?"can't reach the sheet":"offline"} finally{wBusy=false; if($("want").classList.contains("on")&&$("w-list"))wSent?wRender():wStatus()}
 }
 setInterval(wFlush,20000); addEventListener("online",wFlush); wFlush();
 $("want-btn").onclick=wOpen; $("w-close").onclick=wClose; $("w-refresh").onclick=()=>wLoad();
