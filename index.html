@@ -29,7 +29,7 @@
   .nday{margin:22px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
   .nday.today{color:var(--accent);font-weight:700}
   .vcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
-  .vcard.gone{opacity:.55}
+  .vcard.gone{opacity:.55} .vcard.gone:not([open]){padding:6px 14px} .vgs{cursor:pointer;font-weight:600} .vcard.gone[open] .vgs{margin-bottom:8px}
   .vcard{scroll-margin-top:70px} .vcard.now{border:2px solid var(--accent);box-shadow:0 4px 18px rgba(194,65,12,.15)} .vcard.next{border:2px solid var(--line)}
   .vbadge{background:var(--accent);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;align-self:center} .vbadge.nx{background:var(--ink)}
   .vtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap} .vtime{font-weight:700;min-width:62px} .vloc{font-weight:600;font-size:15px} .vmap{font-size:13px;white-space:nowrap}
@@ -796,7 +796,9 @@ function nRender(){
     const notes=[...(nData.notes||[]).filter(n=>n.visit_id===v.id).map(n=>({...n,saved:true})),...out.filter(n=>n.visit_id===v.id&&!(nData.notes||[]).some(m=>m.client_id===n.client_id))];
     const facts=[v.type,v.beds&&v.baths?`${v.beds} bd / ${v.baths} ba`:"",v.price?"$"+String(v.price).replace(/^\$/,""):"",v.available?"available "+fmtD(v.available):""].filter(Boolean).map(esc).join(" · ");
     const sec=(t,s)=>bullets(s).length?`<h5>${t}</h5><ul>${bullets(s).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
-    html+=`<div class="vcard${v.status==="not in doc"?" gone":""}${v.id===curId?" now":v.id===nextId?" next":""}" data-vid="${esc(v.id)}">
+    const gone=v.status==="not in doc"; // removed from the doc: folded to its name; notes stay inside
+    html+=(gone?`<details class="vcard gone" data-vid="${esc(v.id)}"${nOpenSet.has("g:"+v.id)?" open":""}><summary class="vgs">${esc(v.location)} <span class="nstat">· removed from the doc${notes.length?` · ${notes.length} note${notes.length>1?"s":""}`:""}</span></summary>`
+      :`<div class="vcard${v.id===curId?" now":v.id===nextId?" next":""}" data-vid="${esc(v.id)}">`)+`
       <div class="vtop">${v.id===curId?`<span class="vbadge">Now</span>`:v.id===nextId?`<span class="vbadge nx">Next</span>`:""}<span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span><a class="vmap" href="${esc(mapUrl(v))}" target="_blank" rel="noopener" title="${esc(mapQ(v))}">Google Maps ↗</a>${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
       <div class="vmeta">${[v.address&&v.address!==v.location?esc(v.address):"",facts,v.doc_note?"Doc: "+esc(v.doc_note):""].filter(Boolean).join(" · ")}</div>
       ${a?`<div class="vmeta">${esc(a.name)} · overall <b>${overall(a)}</b>/100 · <a href="#" data-nopen="${a.id}">neighborhood details</a></div>`:""}
@@ -805,7 +807,7 @@ function nRender(){
       <form class="nform" data-v="${esc(v.id)}"><textarea placeholder="Your notes on this place…" required>${esc((ls.get("notes-drafts",{}))[v.id]||"")}</textarea>
         <div class="r"><input class="nauth" placeholder="Your name" value="${esc(ls.get(NAUTH,""))}" style="width:9em">
         <select aria-label="Rating"><option value="">Rating</option>${[5,4,3,2,1].map(i=>`<option value="${i}">${"★".repeat(i)}</option>`).join("")}</select>
-        <button class="btn">Save note</button></div></form></div>`;
+        <button class="btn">Save note</button></div></form>${gone?"</details>":"</div>"}`;
   });
   $("n-body").innerHTML=html;
   document.querySelectorAll("#n-body .nform").forEach(f=>f.onsubmit=e=>{e.preventDefault();
@@ -814,6 +816,7 @@ function nRender(){
     const o=ls.get(NOUT,[]); o.push({client_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),visit_id:f.dataset.v,author,rating:f.querySelector("select").value,note:text,created:new Date().toISOString()});
     ls.set(NOUT,o); const dr=ls.get("notes-drafts",{}); delete dr[f.dataset.v]; ls.set("notes-drafts",dr); nRender(); nFlush();
   });
+  document.querySelectorAll("#n-body details.vcard.gone").forEach(d=>d.ontoggle=()=>{d.open?nOpenSet.add("g:"+d.dataset.vid):nOpenSet.delete("g:"+d.dataset.vid)});
   document.querySelectorAll("#n-body details.vres").forEach(d=>d.ontoggle=()=>{d.open?nOpenSet.add(d.dataset.v):nOpenSet.delete(d.dataset.v)});
   document.querySelectorAll("#n-body .nform textarea").forEach(t=>t.oninput=()=>{const dr=ls.get("notes-drafts",{});const id=t.closest("form").dataset.v;t.value?dr[id]=t.value:delete dr[id];ls.set("notes-drafts",dr)});
   document.querySelectorAll("[data-nopen]").forEach(el=>el.onclick=e=>{e.preventDefault();nClose();openArea(el.dataset.nopen)});
