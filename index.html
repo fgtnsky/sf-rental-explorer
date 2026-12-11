@@ -21,7 +21,7 @@
   #notes.on,#want.on{display:block}
   .hbtns{display:flex;gap:8px}
   #w-add{display:flex;gap:8px;align-items:flex-start;margin:12px 0 4px} #w-add textarea{flex:1;min-height:44px;font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;resize:vertical}
-  #w-map{height:320px;border:1px solid var(--line);border-radius:10px;margin:10px 0;isolation:isolate}
+  #w-map{height:min(520px,70vh);border:1px solid var(--line);border-radius:10px;margin:10px 0;isolation:isolate}
   .wreg{margin:20px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)} .wreg b{color:var(--ink)}
   .wcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;scroll-margin-top:70px}
   .wcard.hl{border:2px solid var(--accent)} .wcard.pend{border-style:dashed}
@@ -78,7 +78,7 @@
   .hillctl{background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.3);padding:6px 8px;font-size:12px;max-width:210px;line-height:1.4}
   .hillctl button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 7px;margin-left:3px;cursor:pointer}
   .hillctl button.on{background:#1d1f23;color:#fff;border-color:#1d1f23}
-  .hleg{margin-top:6px;color:#555}.hleg .swatch{margin-left:0}.hbar{height:10px;border-radius:3px}.hticks{display:flex;justify-content:space-between;margin-bottom:3px}
+  .hleg{margin-top:6px;color:#555}.hleg summary{cursor:pointer;color:#888}.hleg[open] summary{margin-bottom:3px}.hleg .swatch{margin-left:0}.hbar{height:10px;border-radius:3px}.hticks{display:flex;justify-content:space-between;margin-bottom:3px}
   table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
   th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
   thead th{position:sticky;top:0;z-index:5;font-size:12px;color:var(--muted);font-weight:600;cursor:pointer;user-select:none;background:#faf9f6;white-space:nowrap;box-shadow:0 1px 0 var(--line)}
@@ -712,7 +712,8 @@ const HillLayer=L.GridLayer.extend({createTile(c,done){
   const zs=Math.min(c.z,15),n=2**(c.z-zs),w=256/n; // past zoom 15, enlarge part of the zoom-15 tile
   hillSrc(zs,Math.floor(c.x/n),Math.floor(c.y/n)).then(s=>{t.getContext("2d").drawImage(s[this.options.mode],(c.x%n)*w,(c.y%n)*w,w,w,0,0,256,256);done(null,t)},()=>done(null,t));
   return t}});
-function addHills(m,z){ // a Hills switch in the map corner: Off / Height / Steepness, with its legend
+function addHills(m,z,fold){ // a Hills switch in the map corner: Off / Height / Steepness, with its legend (folded to a "Key" link if fold)
+  let legOpen=!fold;
   m.createPane("hills").style.zIndex=z; m.getPane("hills").style.pointerEvents="none";
   const att='Elevation: USGS via <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a>';
   const lay={h:new HillLayer({pane:"hills",mode:"h",opacity:.6,maxZoom:19,attribution:att}),s:new HillLayer({pane:"hills",mode:"s",opacity:.6,maxZoom:19,attribution:att})};
@@ -724,8 +725,9 @@ function addHills(m,z){ // a Hills switch in the map corner: Off / Height / Stee
   ctl.addTo(m);
   const set=k=>{Object.entries(lay).forEach(([q,l])=>q===k?l.addTo(m):m.removeLayer(l));ls.set("hills",k);
     const box=ctl.getContainer();
-    box.innerHTML=`<b>Hills</b> `+[["off","Off"],["h","Height"],["s","Steepness"]].map(([q,t])=>`<button data-h="${q}" class="${q===k?"on":""}">${t}</button>`).join("")+(leg[k]?`<div class="hleg">${leg[k]}</div>`:"");
-    box.querySelectorAll("button").forEach(b=>b.onclick=()=>set(b.dataset.h))};
+    box.innerHTML=`<b>Hills</b> `+[["off","Off"],["h","Height"],["s","Steepness"]].map(([q,t])=>`<button data-h="${q}" class="${q===k?"on":""}">${t}</button>`).join("")+(leg[k]?`<details class="hleg"${legOpen?" open":""}><summary>Key</summary>${leg[k]}</details>`:"");
+    box.querySelectorAll("button").forEach(b=>b.onclick=()=>set(b.dataset.h));
+    box.querySelector("details")?.addEventListener("toggle",e=>legOpen=e.target.open)};
   set(lay[ls.get("hills","off")]?ls.get("hills","off"):"off");
 }
 
@@ -931,7 +933,7 @@ function wShell(){ // text box, map and list; built once per unlock so the map a
   wMap=L.map("w-map",{scrollWheelZoom:false,zoomSnap:0.25}).fitBounds([[37.706,-122.514],[37.832,-122.357]]);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19}).addTo(wMap);
   L.marker([OFFICE.lat,OFFICE.lng],{icon:L.divIcon({className:"",html:'<span style="font-size:20px">★</span>',iconSize:[20,20],iconAnchor:[10,12]})}).bindTooltip("OpenAI").addTo(wMap);
-  addHills(wMap,390); // under the place pins
+  addHills(wMap,390,true); // under the place pins; key folded to save room
   wLayer=L.layerGroup().addTo(wMap); wFitted=false;
   requestAnimationFrame(()=>wMap.invalidateSize());
 }
