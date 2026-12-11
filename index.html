@@ -75,6 +75,10 @@
   #map{height:600px;border-radius:10px;border:1px solid var(--line);margin-bottom:10px;background:#e8e6e0}
   .maperr{padding:16px;color:var(--muted)}
   .leaflet-tile-pane{filter:grayscale(.8) brightness(1.08)}
+  .hillctl{background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.3);padding:6px 8px;font-size:12px;max-width:210px;line-height:1.4}
+  .hillctl button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 7px;margin-left:3px;cursor:pointer}
+  .hillctl button.on{background:#1d1f23;color:#fff;border-color:#1d1f23}
+  .hleg{margin-top:6px;color:#555}.hleg .swatch{margin-left:0}.hbar{height:10px;border-radius:3px}.hticks{display:flex;justify-content:space-between;margin-bottom:3px}
   table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
   th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
   thead th{position:sticky;top:0;z-index:5;font-size:12px;color:var(--muted);font-weight:600;cursor:pointer;user-select:none;background:#faf9f6;white-space:nowrap;box-shadow:0 1px 0 var(--line)}
@@ -680,6 +684,51 @@ document.addEventListener("mousemove",e=>{
   tip.style.left=x+"px";tip.style.top=y+"px";
 });
 
+/* ---------- hills: height or steepness overlay (USGS elevation via AWS Terrain Tiles, ~4 m detail in SF) ---------- */
+const HILL_RAMP={h:[[0,[26,152,80]],[45,[166,217,106]],[90,[254,224,139]],[140,[253,174,97]],[200,[215,48,39]],[280,[127,0,0]]], // meters
+  s:[[0,[26,152,80]],[5,[166,217,106]],[10,[254,224,139]],[15,[253,174,97]],[20,[215,48,39]],[30,[127,0,0]]]}; // % grade
+const hillRgb=(st,v)=>{if(v<=st[0][0])return st[0][1];for(let i=1;i<st.length;i++)if(v<=st[i][0]){const[a,ca]=st[i-1],[b,cb]=st[i],f=(v-a)/(b-a);return ca.map((c,k)=>c+(cb[k]-c)*f)}return st[st.length-1][1]};
+const hillCache=new Map();
+function hillSrc(z,x,y){ // one terrain tile -> {h,s} canvases (colored by height with shading, and by steepness)
+  const key=z+"/"+x+"/"+y; if(hillCache.has(key))return hillCache.get(key);
+  const p=new Promise((ok,bad)=>{const img=new Image();img.crossOrigin="anonymous";img.onerror=bad;
+    img.onload=()=>{const N=256,c=document.createElement("canvas");c.width=c.height=N;const g=c.getContext("2d");g.drawImage(img,0,0);
+      const d=g.getImageData(0,0,N,N).data,e=new Float32Array(N*N);for(let i=0;i<N*N;i++)e[i]=d[4*i]*256+d[4*i+1]+d[4*i+2]/256-32768;
+      const px=40075016.686*Math.cos(37.77*Math.PI/180)/(N*2**z), out={h:g.createImageData(N,N),s:g.createImageData(N,N)};
+      for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,v=e[i];if(v<=0.5)continue; // water stays clear
+        const dx=(e[y*N+Math.min(N-1,x+1)]-e[y*N+Math.max(0,x-1)])/(2*px),dy=(e[Math.min(N-1,y+1)*N+x]-e[Math.max(0,y-1)*N+x])/(2*px);
+        const shade=Math.max(.3,.5+.5*(dx+dy+.707)/Math.sqrt(1+4*(dx*dx+dy*dy))/.707); // 1 = flat; lit from the northwest, 2x relief
+        const a=hillRgb(HILL_RAMP.h,v).map(c=>Math.min(255,c*Math.min(1.12,shade))),b=hillRgb(HILL_RAMP.s,100*Math.hypot(dx,dy));
+        out.h.data.set([...a,255],4*i);out.s.data.set([...b,255],4*i)}
+      const cv=k=>{const t=document.createElement("canvas");t.width=t.height=N;t.getContext("2d").putImageData(out[k],0,0);return t};
+      ok({h:cv("h"),s:cv("s")})};
+    img.src=`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`});
+  hillCache.set(key,p);p.catch(()=>hillCache.delete(key));
+  if(hillCache.size>150)hillCache.delete(hillCache.keys().next().value);
+  return p;
+}
+const HillLayer=L.GridLayer.extend({createTile(c,done){
+  const t=document.createElement("canvas");t.width=t.height=256;
+  const zs=Math.min(c.z,15),n=2**(c.z-zs),w=256/n; // past zoom 15, enlarge part of the zoom-15 tile
+  hillSrc(zs,Math.floor(c.x/n),Math.floor(c.y/n)).then(s=>{t.getContext("2d").drawImage(s[this.options.mode],(c.x%n)*w,(c.y%n)*w,w,w,0,0,256,256);done(null,t)},()=>done(null,t));
+  return t}});
+function addHills(m,z){ // a Hills switch in the map corner: Off / Height / Steepness, with its legend
+  m.createPane("hills").style.zIndex=z; m.getPane("hills").style.pointerEvents="none";
+  const att='Elevation: USGS via <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a>';
+  const lay={h:new HillLayer({pane:"hills",mode:"h",opacity:.6,maxZoom:19,attribution:att}),s:new HillLayer({pane:"hills",mode:"s",opacity:.6,maxZoom:19,attribution:att})};
+  const sw=(st,v)=>`rgb(${hillRgb(st,v).map(Math.round)})`;
+  const leg={h:`<div class="hbar" style="background:linear-gradient(90deg,${[0,45,90,140,200,280].map(v=>sw(HILL_RAMP.h,v)).join(",")})"></div><div class="hticks"><span>0 ft</span><span>300</span><span>600</span><span>900 ft</span></div>Shading shows the slopes. Water is clear.`,
+    s:[[2,"flat, under 5%"],[7.5,"gentle, 5–10%"],[12.5,"noticeable, 10–15%"],[17.5,"steep, 15–20%"],[25,"very steep, 20%+"]].map(([v,t])=>`<div><span class="swatch" style="background:${sw(HILL_RAMP.s,v)}"></span>${t}</div>`).join("")+`Grade of the ground. 10% rises 1 ft for every 10 ft.`};
+  const ctl=L.control({position:"topright"});
+  ctl.onAdd=()=>{const d=L.DomUtil.create("div","hillctl");L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);return d};
+  ctl.addTo(m);
+  const set=k=>{Object.entries(lay).forEach(([q,l])=>q===k?l.addTo(m):m.removeLayer(l));ls.set("hills",k);
+    const box=ctl.getContainer();
+    box.innerHTML=`<b>Hills</b> `+[["off","Off"],["h","Height"],["s","Steepness"]].map(([q,t])=>`<button data-h="${q}" class="${q===k?"on":""}">${t}</button>`).join("")+(leg[k]?`<div class="hleg">${leg[k]}</div>`:"");
+    box.querySelectorAll("button").forEach(b=>b.onclick=()=>set(b.dataset.h))};
+  set(lay[ls.get("hills","off")]?ls.get("hills","off"):"off");
+}
+
 /* ---------- map: neighborhood areas colored by match or heat score ---------- */
 let map=null, layer=null, mapMode="match", officeMarker=null;
 let heatSel=new Set(["s","d","g"]);
@@ -694,6 +743,7 @@ function initMap(){
   officeMarker=L.marker([OFFICE.lat,OFFICE.lng],{zIndexOffset:1000,icon:L.divIcon({html:'<div style="font-size:26px;line-height:26px;color:#c2410c;text-shadow:0 0 3px #fff,0 0 3px #fff">★</div>',className:"",iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindTooltip("Office: "+esc(OFFICE.name));
   const zl=()=>$("map").classList.toggle("map-nolabels",map.getZoom()<12);
   map.on("zoomend",zl);zl();
+  addHills(map,450); // above the area colors, below labels and the office star
 }
 function heatScore(a){
   const cs=CRITS.filter(c=>heatSel.has(c.k));
@@ -881,6 +931,7 @@ function wShell(){ // text box, map and list; built once per unlock so the map a
   wMap=L.map("w-map",{scrollWheelZoom:false,zoomSnap:0.25}).fitBounds([[37.706,-122.514],[37.832,-122.357]]);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19}).addTo(wMap);
   L.marker([OFFICE.lat,OFFICE.lng],{icon:L.divIcon({className:"",html:'<span style="font-size:20px">★</span>',iconSize:[20,20],iconAnchor:[10,12]})}).bindTooltip("OpenAI").addTo(wMap);
+  addHills(wMap,390); // under the place pins
   wLayer=L.layerGroup().addTo(wMap); wFitted=false;
   requestAnimationFrame(()=>wMap.invalidateSize());
 }
