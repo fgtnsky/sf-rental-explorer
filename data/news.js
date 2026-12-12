@@ -3,18 +3,23 @@
    fit: 0-100 listing score (rubric in the runbook). area: neighborhood id from data/areas.js. */
 const NEWS = {
   latest: {
-    date: "2026-12-11", label: "Dec 11, 2026", window: "posted Dec 10-11",
-    scanned: 17, inAreas: 2,
-    note: "17 new listings: 8 were units in big rental buildings, 7 were outside your 62+ neighborhoods, and a Mission Bay condo is not available until Jan 16. One new pick.",
+    date: "2026-12-12", label: "Dec 12, 2026", window: "posted Dec 11-12",
+    scanned: 15, inAreas: 3,
+    note: "15 new listings: 7 were units in big rental buildings, 5 were outside your 62+ neighborhoods, a Pacific Heights unit is in a rent-controlled apartment building, and a Mission Bay condo is not available until Jan 16. One new pick.",
     items: [
-      {z:"15183202", area:"noe", t:"422 29th St", u:"https://www.zillow.com/homedetails/422-29th-St-San-Francisco-CA-94131/15183202_zpid/",
-       p:"$9,350", s:"House · 3 bd / 2 ba · 1,700 sq ft", a:"Now", pk:"1-car garage + EV charger", fit:69,
-       f:["In-unit W/D","Pets OK","Garage parking","EV charger","Large garden","Private deck","Solar"],
-       why:"Detached Noe Valley house half a block from Church St and the J line. Very sunny: bay windows with arched transoms in the living room, and skylights in the dining room and kitchen. Freshly refinished hardwood floors, new quartz counters and a Bertazzoni range, a primary bedroom opening to a deck over a big landscaped garden, and a large garage with EV charging.",
-       con:"Period style rather than modern: maple kitchen cabinets and textured ceilings at standard height. Garden view only, no city view. Third bedroom and bonus room are carpeted on the lower level. No AC, $14,025 deposit, and the tenant maintains the landscaping."}
+      {z:"53734694", area:"noe", t:"1348 Noe St", u:"https://www.zillow.com/homedetails/1348-Noe-St-San-Francisco-CA-94131/53734694_zpid/",
+       p:"$12,000", s:"Home · 4 bd / 2 full + 2 half ba · 1,924 sq ft", a:"Now", pk:"1-car garage (EV wiring)", fit:78,
+       f:["In-unit W/D","Pets considered","Garage parking","Skyline views","2 gas fireplaces","Private courtyard"],
+       why:"Tall, narrow multi-level home in upper Noe Valley, a block from Noe Cafe and the Sanchez Slow Street. Walls of windows on every level make it very bright, and the open living, dining and kitchen floor has high ceilings over a wooded garden. The top-floor corner room has sweeping downtown skyline views. Two en-suite bedrooms, light hardwood floors and a modern stair rail.",
+       con:"At the very top of your budget with an $18,000 deposit. Kitchen is clean but 2000s-style (white cabinets, busy granite). Bedrooms are carpeted and have shades, and the main floor looks into trees rather than out at the city. Zillow lists it as an apartment, so confirm it is the whole building. No AC."}
     ]
   },
   recent: [
+      {label:"Dec 11, 2026", z:"15183202", area:"noe", t:"422 29th St", u:"https://www.zillow.com/homedetails/422-29th-St-San-Francisco-CA-94131/15183202_zpid/",
+       p:"$9,350", s:"House · 3 bd / 2 ba · 1,700 sq ft", a:"Now", pk:"1-car garage + EV charger", fit:69,
+       f:["In-unit W/D","Pets OK","Garage parking","EV charger","Large garden","Private deck","Solar"],
+       why:"Detached Noe Valley house half a block from Church St and the J line. Very sunny: bay windows with arched transoms in the living room, and skylights in the dining room and kitchen. Freshly refinished hardwood floors, new quartz counters and a Bertazzoni range, a primary bedroom opening to a deck over a big landscaped garden, and a large garage with EV charging.",
+       con:"Period style rather than modern: maple kitchen cabinets and textured ceilings at standard height. Garden view only, no city view. Third bedroom and bonus room are carpeted on the lower level. No AC, $14,025 deposit, and the tenant maintains the landscaping."},
       {label:"Dec 10, 2026", z:"15161609", area:"bernal", t:"350 Mayflower St", u:"https://www.zillow.com/homedetails/350-Mayflower-St-San-Francisco-CA-94110/15161609_zpid/",
        p:"$12,000", s:"House · 3 bd / 3 ba · 2,203 sq ft", a:"Not stated", pk:"Attached garage", fit:74,
        f:["In-unit W/D","Dogs OK","Garage parking","Yard","Fireplace","City views"],
