@@ -41,7 +41,7 @@
   .vcard.gone{opacity:.55} .vcard.gone:not([open]){padding:6px 14px} .vgs{cursor:pointer;font-weight:600} .vcard.gone[open] .vgs{margin-bottom:8px}
   .vcard{scroll-margin-top:70px} .vcard.now{border:2px solid var(--accent);box-shadow:0 4px 18px rgba(194,65,12,.15)} .vcard.next{border:2px solid var(--line)}
   .vbadge{background:var(--accent);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;align-self:center} .vbadge.nx{background:var(--ink)}
-  .vtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap} .vtime{font-weight:700;min-width:62px} .vloc{font-weight:600;font-size:15px} .vmap{font-size:13px;white-space:nowrap} .vcal{font-size:18px;line-height:1;text-decoration:none}
+  .vtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap} .vtime{font-weight:700;min-width:62px} .vloc{font-weight:600;font-size:15px} .vmap{font-size:13px;white-space:nowrap} .vcal{border:0;background:none;padding:0 2px;color:var(--accent);cursor:pointer;vertical-align:-2px;line-height:1} .vcal:disabled{opacity:.4}
   .vmeta{font-size:13px;color:var(--muted);margin:3px 0}
   .vres{font-size:13px;margin:6px 0} .vres summary{cursor:pointer;font-weight:600}
   .vres h5{margin:8px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
@@ -841,14 +841,21 @@ const mapQ=v=>{const sf=", San Francisco, CA", tidy=m=>m[0].replace(/\s+/g," ").
   if(m){const name=ad.slice(0,m.index).replace(/[,\s]+$/,"")||(/\d/.test(loc)?"":loc);return (name&&!/\d/.test(name)?name+", ":"")+tidy(m)+sf}
   const l=loc.match(STREET);return (l?tidy(l):loc)+sf};
 const mapUrl=v=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(mapQ(v));
-const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-const calHref=v=>{ // a one-hour .ics event; iPhone Safari opens it as "Add to Calendar"
+const calIcs=v=>{ // a one-hour .ics event for the visit ("" when it has no time)
   const h=nWhen(v.time),m=String(v.date).match(/^(\d{4})-(\d\d)-(\d\d)/);if(h>=99||!m)return "";
   const st=new Date(+m[1],+m[2]-1,+m[3],Math.floor(h),Math.round(h%1*60)),z=t=>t.toISOString().replace(/[-:]|\.\d{3}/g,"");
   const tx=t=>String(t).replace(/[\;,]/g,c=>"\\"+c).replace(/\n/g,"\\n");
   const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//SF Rental Explorer//EN","BEGIN:VEVENT",`UID:${v.id}@sf-rental-explorer`,`DTSTAMP:${z(new Date())}`,
     `DTSTART:${z(st)}`,`DTEND:${z(new Date(+st+36e5))}`,`SUMMARY:${tx("Condo tour: "+String(v.location).replace(/\s+,/g,",").trim())}`,`LOCATION:${tx(mapQ(v))}`,"END:VEVENT","END:VCALENDAR"].join("\r\n");
-  return "data:text/calendar;charset=utf-8,"+encodeURIComponent(ics)};
+  return ics};
+const CAL_SVG='<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 7h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
+async function addCal(v,b){ // the Apps Script hands back a short-lived https link that serves the event as text/calendar, which iPhone Safari opens as "Add to Calendar"
+  if(b.disabled)return; b.disabled=true;
+  try{const d=await napi({a:"ics_put",ics:calIcs(v)});
+    if(d.t)location.href=NOTES_API+"?a=ics&t="+encodeURIComponent(d.t);
+    else alert(d.error==="unknown action"?"The Apps Script needs updating before Add to Calendar works (see Claude's instructions).":"Couldn't make the calendar event: "+d.error)}
+  catch(e){alert("Can't reach the sheet right now, so the event can't be added. Try again when you're online.")}
+  finally{b.disabled=false}}
 const fmtD=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)T/);return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString(undefined,{month:"short",day:"numeric"}):String(d||"")};
 const nWhen=t=>{t=fmtT(t);const m=String(t||"").toLowerCase().match(/(\d{1,2})(?::(\d\d))?\s*(am|pm)?|noon/);if(!m)return 99;if(m[0]==="noon")return 12;let h=+m[1]+(+m[2]||0)/60;if(m[3]==="pm"&&h<12)h+=12;return h};
 const bullets=s=>String(s||"").split(/\n+/).map(x=>x.replace(/^[-•*]\s*/,"").trim()).filter(Boolean);
@@ -873,7 +880,7 @@ function nRender(){
     const gone=v.status==="not in doc"; // removed from the doc: folded to its name; notes stay inside
     html+=(gone?`<details class="vcard gone" data-vid="${esc(v.id)}"${nOpenSet.has("g:"+v.id)?" open":""}><summary class="vgs">${esc(v.location)} <span class="nstat">· removed from the doc${notes.length?` · ${notes.length} note${notes.length>1?"s":""}`:""}</span></summary>`
       :`<div class="vcard${v.id===curId?" now":v.id===nextId?" next":""}" data-vid="${esc(v.id)}">`)+`
-      <div class="vtop">${v.id===curId?`<span class="vbadge">Now</span>`:v.id===nextId?`<span class="vbadge nx">Next</span>`:""}<span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span><a class="vmap" href="${esc(mapUrl(v))}" target="_blank" rel="noopener" title="${esc(mapQ(v))}">Google Maps ↗</a>${calHref(v)?`<a class="vcal" href="${calHref(v)}"${IOS?"":` download="condo-tour.ics"`} title="Add to Calendar" aria-label="Add to Calendar">📅</a>`:""}${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
+      <div class="vtop">${v.id===curId?`<span class="vbadge">Now</span>`:v.id===nextId?`<span class="vbadge nx">Next</span>`:""}<span class="vtime">${esc(fmtT(v.time))}</span><span class="vloc">${v.listing_url?`<a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc(v.location)} ↗</a>`:esc(v.location)}</span><a class="vmap" href="${esc(mapUrl(v))}" target="_blank" rel="noopener" title="${esc(mapQ(v))}">Google Maps ↗</a>${calIcs(v)?`<button class="vcal" data-cal="${esc(v.id)}" title="Add to Calendar" aria-label="Add to Calendar">${CAL_SVG}</button>`:""}${v.status==="not in doc"?`<span class="nstat">removed from the doc</span>`:""}</div>
       <div class="vmeta">${[v.address&&v.address!==v.location?esc(v.address):"",facts,v.doc_note?"Doc: "+esc(v.doc_note):""].filter(Boolean).join(" · ")}</div>
       ${a?`<div class="vmeta">${esc(a.name)} · overall <b>${overall(a)}</b>/100 · <a href="#" data-nopen="${a.id}">neighborhood details</a></div>`:""}
       ${v.researched_at?`<details class="vres" data-v="${esc(v.id)}"${nOpenSet.has(v.id)?" open":""}><summary>Before you go: pros, cons, complaints, what to ask</summary>${sec("Pros",v.pros)}${sec("Cons",v.cons)}${sec("Common complaints",v.complaints)}${sec("Check or ask",v.ask)}${v.sources?`<h5>Sources</h5><div class="nstat">${esc(v.sources).replace(/\n/g,"<br>")}</div>`:""}</details>`:`<div class="nstat">Research coming: Claude looks up new visits every 2 hours while the Mac is on.</div>`}
@@ -890,6 +897,7 @@ function nRender(){
     const o=ls.get(NOUT,[]); o.push({client_id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),visit_id:f.dataset.v,author,rating:f.querySelector("select").value,note:text,created:new Date().toISOString()});
     ls.set(NOUT,o); const dr=ls.get("notes-drafts",{}); delete dr[f.dataset.v]; ls.set("notes-drafts",dr); nRender(); nFlush();
   });
+  document.querySelectorAll("#n-body .vcal").forEach(b=>b.onclick=()=>addCal(vis.find(v=>v.id===b.dataset.cal),b));
   document.querySelectorAll("#n-body details.vcard.gone").forEach(d=>d.ontoggle=()=>{d.open?nOpenSet.add("g:"+d.dataset.vid):nOpenSet.delete("g:"+d.dataset.vid)});
   document.querySelectorAll("#n-body details.vres").forEach(d=>d.ontoggle=()=>{d.open?nOpenSet.add(d.dataset.v):nOpenSet.delete(d.dataset.v)});
   document.querySelectorAll("#n-body .nform textarea").forEach(t=>t.oninput=()=>{const dr=ls.get("notes-drafts",{});const id=t.closest("form").dataset.v;t.value?dr[id]=t.value:delete dr[id];ls.set("notes-drafts",dr)});
