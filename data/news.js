@@ -3,18 +3,17 @@
    fit: 0-100 listing score (rubric in the runbook). area: neighborhood id from data/areas.js. */
 const NEWS = {
   latest: {
-    date: "2026-12-12", label: "Dec 12, 2026", window: "posted Dec 11-12",
-    scanned: 15, inAreas: 3,
-    note: "15 new listings: 7 were units in big rental buildings, 5 were outside your 62+ neighborhoods, a Pacific Heights unit is in a rent-controlled apartment building, and a Mission Bay condo is not available until Jan 16. One new pick.",
-    items: [
-      {z:"53734694", area:"noe", t:"1348 Noe St", u:"https://www.zillow.com/homedetails/1348-Noe-St-San-Francisco-CA-94131/53734694_zpid/",
+    date: "2026-12-13", label: "Dec 13, 2026", window: "posted Dec 12-13",
+    scanned: 10, inAreas: 2,
+    note: "10 new listings: 3 were units in big rental buildings, 5 were outside your 62+ neighborhoods, a Pacific Heights unit is in a rent-controlled apartment building, and a Duboce Triangle flat is furnished-only and not available until Feb 1. No new picks today.",
+    items: []
+  },
+  recent: [
+      {label:"Dec 12, 2026", z:"53734694", area:"noe", t:"1348 Noe St", u:"https://www.zillow.com/homedetails/1348-Noe-St-San-Francisco-CA-94131/53734694_zpid/",
        p:"$12,000", s:"Home · 4 bd / 2 full + 2 half ba · 1,924 sq ft", a:"Now", pk:"1-car garage (EV wiring)", fit:78,
        f:["In-unit W/D","Pets considered","Garage parking","Skyline views","2 gas fireplaces","Private courtyard"],
        why:"Tall, narrow multi-level home in upper Noe Valley, a block from Noe Cafe and the Sanchez Slow Street. Walls of windows on every level make it very bright, and the open living, dining and kitchen floor has high ceilings over a wooded garden. The top-floor corner room has sweeping downtown skyline views. Two en-suite bedrooms, light hardwood floors and a modern stair rail.",
-       con:"At the very top of your budget with an $18,000 deposit. Kitchen is clean but 2000s-style (white cabinets, busy granite). Bedrooms are carpeted and have shades, and the main floor looks into trees rather than out at the city. Zillow lists it as an apartment, so confirm it is the whole building. No AC."}
-    ]
-  },
-  recent: [
+       con:"At the very top of your budget with an $18,000 deposit. Kitchen is clean but 2000s-style (white cabinets, busy granite). Bedrooms are carpeted and have shades, and the main floor looks into trees rather than out at the city. Zillow lists it as an apartment, so confirm it is the whole building. No AC."},
       {label:"Dec 11, 2026", z:"15183202", area:"noe", t:"422 29th St", u:"https://www.zillow.com/homedetails/422-29th-St-San-Francisco-CA-94131/15183202_zpid/",
        p:"$9,350", s:"House · 3 bd / 2 ba · 1,700 sq ft", a:"Now", pk:"1-car garage + EV charger", fit:69,
        f:["In-unit W/D","Pets OK","Garage parking","EV charger","Large garden","Private deck","Solar"],
