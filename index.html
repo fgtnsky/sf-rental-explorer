@@ -115,7 +115,6 @@
   .fold>summary::-webkit-details-marker{display:none}
   .fold>summary::before{content:"▸";color:var(--muted)} .fold[open]>summary::before{content:"▾"}
   .ftitle{font-weight:700;font-size:15px}
-  #news{border-left:4px solid var(--accent)}
   .hc{padding:9px 0 9px 12px;border-left:3px solid var(--good);margin:10px 0;font-size:13px}
   .hc.flagged{border-left-color:var(--mid)}
   .hc-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
@@ -205,7 +204,6 @@
 </aside>
 
 <main>
-  <details class="card fold" id="news"></details>
   <details class="card fold" id="offz"></details>
   <div class="card look">
     <h3 style="margin:0 0 2px;font-size:16px">Check listings</h3>
@@ -251,7 +249,6 @@
 <script src="data/geo.js"></script>
 <script src="data/areas.js"></script>
 <script src="data/listings.js"></script>
-<script src="data/news.js"></script>
 <script src="data/offzillow.js"></script>
 <script>
 const DEFAULT_OFFICE = {name:"1515 3rd St (Mission Bay)", lat:37.7684, lng:-122.3891, q:"1515+3rd+St,+San+Francisco,+CA+94158"};
@@ -405,7 +402,7 @@ function listingsHtml(a){
       <div>${esc(x.n)}</div></div>`).join("")}
     <div class="tlnote">Rentals go fast. Re-check on Zillow before you plan a visit.</div></details>`;
 }
-/* ---------- News (new on Zillow) and Beyond Zillow ---------- */
+/* ---------- Beyond Zillow ---------- */
 function homeCard(x,rank,showArea){
   const a=AREAS.find(y=>y.id===x.area);
   const areaLine=showArea&&a?`<div class="hc-area">${esc(a.name)} · overall <b>${overall(a)}</b>/100${rank[a.id]?` (#${rank[a.id]})`:""} · <a href="#" data-open="${a.id}">open neighborhood</a></div>`:"";
@@ -422,14 +419,7 @@ function homeCard(x,rank,showArea){
 }
 function renderFeeds(rows){
   const rank={};rows.filter(r=>r.ok).sort((x,y)=>y.score-x.score).forEach((r,i)=>rank[r.a.id]=i+1);
-  const nw=$("news"), oz=$("offz"), wasN=nw.open, wasO=oz.open;
-  if(typeof NEWS!=="undefined"){
-    const L=NEWS.latest, its=[...L.items].sort((x,y)=>y.fit-x.fit);
-    nw.innerHTML=`<summary><span class="ftitle">New today</span> <span class="tlnote">${esc(L.label)} · ${its.length?`${its.length} new home${its.length>1?"s":""} worth a look`:"nothing new worth a look"} in your top neighborhoods</span></summary>
-      <div class="tlnote">Zillow listings ${esc(L.window)}: condos, townhouses and houses in neighborhoods scoring 62+, with 750+ sq ft, $5k–12k, in-unit W/D, parking and move-in by Jan 7. ${L.scanned} new listings checked. ${esc(L.note||"")}</div>
-      ${its.map(x=>homeCard(x,rank,true)).join("")}
-      ${NEWS.recent.length?`<details class="tl"><summary class="dlab">Earlier (${NEWS.recent.length})</summary>${NEWS.recent.map(x=>`<div class="tlnote">${esc(x.label||"")}</div>`+homeCard(x,rank,true)).join("")}</details>`:""}`;
-  }
+  const oz=$("offz"), wasO=oz.open;
   if(typeof OFFZILLOW!=="undefined"){
     const its=[...OFFZILLOW.items].sort((x,y)=>(overall(AREAS.find(a=>a.id===y.area))-overall(AREAS.find(a=>a.id===x.area)))||(y.fit-x.fit));
     oz.innerHTML=`<summary><span class="ftitle">Beyond Zillow</span> <span class="tlnote">${its.length} homes not listed on Zillow · checked ${esc(OFFZILLOW.checked)}</span></summary>
@@ -437,7 +427,7 @@ function renderFeeds(rows){
       ${its.map(x=>homeCard(x,rank,true)).join("")}
       ${(OFFZILLOW.notes||[]).map(n=>`<div class="tlnote">${esc(n)}</div>`).join("")}`;
   }
-  nw.open=wasN; oz.open=wasO;
+  oz.open=wasO;
   document.querySelectorAll("[data-open]").forEach(el=>el.onclick=e=>{e.preventDefault();openArea(el.dataset.open)});
 }
 function offzHtml(a){
