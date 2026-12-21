@@ -3,7 +3,7 @@
 Run by .github/workflows/visits.yml once a day. Needs GOATCOUNTER_TOKEN
 (an API token with read-only stats permission).
 """
-import csv, json, os, urllib.request
+import csv, json, os, urllib.error, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,7 +11,7 @@ SITE = "https://fgtnsky.goatcounter.com"
 START = "2026-12-21T00:00:00Z"  # when tracking began
 ROOT = Path(__file__).resolve().parent.parent
 
-token = os.environ.get("GOATCOUNTER_TOKEN")
+token = (os.environ.get("GOATCOUNTER_TOKEN") or "").strip()
 if not token:
     raise SystemExit("GOATCOUNTER_TOKEN is not set")
 
@@ -23,7 +23,10 @@ rows, offset = [], 0
 while True:
     url = f"{SITE}/api/v0/stats/locations?start={START}&end={end}&limit=100&offset={offset}"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    data = json.load(urllib.request.urlopen(req))
+    try:
+        data = json.load(urllib.request.urlopen(req))
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"GoatCounter said {e.code}: {e.read().decode()[:300]}")
     for s in data.get("stats") or []:
         c = centroids.get(s.get("id", ""))
         if c and s["count"]:
