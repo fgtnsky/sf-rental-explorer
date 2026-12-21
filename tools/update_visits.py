@@ -22,7 +22,7 @@ centroids = {r["country"]: r for r in csv.DictReader(open(ROOT / "tools/country_
 rows, offset = [], 0
 while True:
     url = f"{SITE}/api/v0/stats/locations?start={START}&end={end}&limit=100&offset={offset}"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "sf-rental-explorer-visits/1"})
     try:
         data = json.load(urllib.request.urlopen(req))
     except urllib.error.HTTPError as e:
