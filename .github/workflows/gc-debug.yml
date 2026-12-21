@@ -6,7 +6,7 @@ jobs:
     steps:
       - run: |
           T=$(printf %s "$GC" | tr -d '[:space:]'); A=https://fgtnsky.goatcounter.com/api/v0
-          for p in "me" "stats/total" "stats/locations" "stats/locations?start=2026-12-21T00:00:00Z" "stats/locations?start=2026-12-20T00:00:00Z&end=2026-12-21T21:00:00Z" "stats/browsers" "sites"; do
+          for p in "stats/locations?start=2026-12-21T00:00:00Z&end=2026-12-21T21:00:00Z" "stats/locations?start=2026-12-21T00:00:00Z&limit=100" "stats/locations?start=2026-12-21T00:00:00Z&offset=0" "stats/locations?start=2026-12-21T00:00:00Z&offset=1" "stats/locations?start=2026-12-21T00:00:00Z&end=2026-12-21T21:00:00Z&limit=100&offset=0"; do
             echo "== $p"; curl -s -H "Authorization: Bearer $T" -H "Content-Type: application/json" "$A/$p" | head -c 400 | sed -E 's/"(email|user|access|token)[^,]*/"\1":"…"/g'; echo; done
         env:
           GC: ${{ secrets.GOATCOUNTER_TOKEN }}
